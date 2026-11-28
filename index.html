@@ -193,15 +193,12 @@
   </main>
 
   <script type="module">
-    import {
-      POINTER_TABLE_OFFSET,
-      PLAYER_COUNT,
-      CHECKSUM_OFFSET,
-      CHECKSUM_START_OFFSET,
-      ROSTER_SEQ_START_OFFSET,
-      ROSTER_SEQ_MAX_OFFSET,
-      ROSTER_SEQ_SENTINEL,
-      PLAYER_SCHEMA,
+    const mod = await import("./editor.js");
+    const {
+      CHECKSUM_OFFSET = 0x018e,
+      CHECKSUM_START_OFFSET = 0x000200,
+      ROSTER_SEQ_SENTINEL = 0x01ff,
+      PLAYER_SCHEMA = [],
       parseRom,
       parseCsv,
       playersToCsv,
@@ -213,7 +210,7 @@
       injectTeamsIntoRom,
       parseRosterSeqBlocksFromRom,
       injectRosterSeqBlocksIntoRom
-    } from "./editor.js";
+    } = mod;
 
     const state = {
       romBytes: null,
@@ -370,9 +367,11 @@
       }
       state.selectedSeqBlockIndex = idx;
       const b = state.seqBlocks[idx];
+      const team = state.teams[idx];
+      const teamName = team ? `${team.fields.City} ${team.fields.Name1}`.trim() : b.label;
       el.seqBlockForm.classList.remove("hidden");
       el.seqBlockSelect.value = String(idx);
-      el.editingSeqBlockTitle.textContent = b.label;
+      el.editingSeqBlockTitle.textContent = `#${idx + 1} ${teamName} Roster`;
       el.seqBlockMetaBadge.textContent = `Slots: ${b.entries.length} (0x${b.startOffset.toString(16)}–0x${b.endOffset.toString(16)})`;
 
       el.seqSlotsGrid.innerHTML = "";
@@ -603,9 +602,9 @@
 
         state.romBytes = bytes;
         state.romFileName = file.name;
-        state.players = parsed.players;
-        state.teams = parseTeamsFromRom(bytes);
-        state.seqBlocks = parseRosterSeqBlocksFromRom(bytes);
+        state.players = Array.isArray(parsed) ? parsed : (parsed.players || []);
+        state.teams = typeof parseTeamsFromRom === "function" ? parseTeamsFromRom(bytes) : [];
+        state.seqBlocks = typeof parseRosterSeqBlocksFromRom === "function" ? parseRosterSeqBlocksFromRom(bytes) : [];
         state.dirtyIndices.clear();
         state.selectedPlayerIndex = -1;
         state.selectedTeamIndex = -1;
@@ -618,7 +617,7 @@
         updateStatusPills();
 
         const notes = [`Loaded ${file.name}: ${state.players.length} players, ${state.teams.length} teams, ${state.seqBlocks.length} roster blocks.`];
-        if (parsed.warnings?.length) {
+        if (!Array.isArray(parsed) && parsed.warnings?.length) {
           notes.push(...parsed.warnings);
           showMessages(notes, "warn");
         } else {
@@ -636,7 +635,7 @@
       try {
         const text = await file.text();
         const parsed = parseCsv(text);
-        state.players = parsed.players;
+        state.players = Array.isArray(parsed) ? parsed : (parsed.players || []);
         state.dirtyIndices.clear();
         state.selectedPlayerIndex = -1;
 
@@ -649,7 +648,7 @@
         if (!state.romBytes) {
           notes.push("No .bin ROM loaded: running in CSV-only roster mode (team data and ROM generation require a .bin ROM).");
         }
-        if (parsed.warnings?.length) {
+        if (!Array.isArray(parsed) && parsed.warnings?.length) {
           notes.push(...parsed.warnings);
           showMessages(notes, "warn");
         } else {
@@ -780,13 +779,21 @@
       try {
         let out = new Uint8Array(state.romBytes);
         const res = injectPlayersIntoRom(out, state.players);
-        out = res.bytes || out;
-
-        if (state.teams.length > 0) {
-          out = injectTeamsIntoRom(out, state.teams);
+        let warnings = [];
+        if (res instanceof Uint8Array) {
+          out = res;
+        } else if (res) {
+          if (res.bytes instanceof Uint8Array) out = res.bytes;
+          if (Array.isArray(res.warnings)) warnings = res.warnings;
         }
-        if (state.seqBlocks.length > 0) {
-          out = injectRosterSeqBlocksIntoRom(out, state.seqBlocks);
+
+        if (state.teams.length > 0 && typeof injectTeamsIntoRom === "function") {
+          const tRes = injectTeamsIntoRom(out, state.teams);
+          if (tRes instanceof Uint8Array) out = tRes;
+        }
+        if (state.seqBlocks.length > 0 && typeof injectRosterSeqBlocksIntoRom === "function") {
+          const sRes = injectRosterSeqBlocksIntoRom(out, state.seqBlocks);
+          if (sRes instanceof Uint8Array) out = sRes;
         }
 
         const csum = computeGenesisChecksum(out);
@@ -807,8 +814,8 @@
 
         updateStatusPills();
         const msgs = [`Generated ${outName} with updated checksum 0x${csum.toString(16)}.`];
-        if (res.warnings?.length) msgs.push(...res.warnings);
-        showMessages(msgs, res.warnings?.length ? "warn" : "ok");
+        if (warnings.length) msgs.push(...warnings);
+        showMessages(msgs, warnings.length ? "warn" : "ok");
       } catch (err) {
         showMessages([`ROM build failed: ${err.message}`], "error");
       }
