@@ -1,463 +1,917 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NBA Live 96 ROM & CSV Converter Editor</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NBA Live '96 (Genesis) Roster &amp; ROM Editor</title>
+  <link rel="stylesheet" href="styles.css" />
 </head>
-<body class="bg-slate-900 text-slate-100 min-h-screen">
-    <!-- Header -->
-    <header class="bg-slate-800 border-b border-slate-700 shadow-lg px-6 py-4 flex flex-col md:flex-row justify-between items-center gap-4">
-        <div>
-            <h1 class="text-2xl font-bold text-amber-400 flex items-center gap-2">
-                🏀 NBA Live 96 ROM & CSV Converter
-            </h1>
-            <p class="text-xs text-slate-400">Load .bin ROM to extract full CSV, or edit & export patched binaries</p>
-        </div>
-        <div class="flex items-center flex-wrap gap-3">
-            <label class="bg-blue-600 hover:bg-blue-500 text-white px-3 py-2 rounded-lg cursor-pointer font-medium text-xs transition shadow flex items-center gap-1.5">
-                🎮 Load .bin ROM
-                <input type="file" id="binFileInput" accept=".bin" class="hidden">
-            </label>
-            <label class="bg-amber-600 hover:bg-amber-500 text-white px-3 py-2 rounded-lg cursor-pointer font-medium text-xs transition shadow flex items-center gap-1.5">
-                📁 Load CSV File
-                <input type="file" id="csvFileInput" accept=".csv" class="hidden">
-            </label>
-            <button id="exportCsvBtn" disabled class="bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 disabled:text-slate-500 text-white px-3 py-2 rounded-lg font-medium text-xs transition shadow">
-                💾 Export CSV from ROM
-            </button>
-            <button id="exportBinBtn" disabled class="bg-purple-600 hover:bg-purple-500 disabled:bg-slate-700 disabled:text-slate-500 text-white px-3 py-2 rounded-lg font-medium text-xs transition shadow">
-                ⚡ Export Patched .bin
-            </button>
-            <button id="toggleCategoriesBtn" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded-lg font-medium text-xs transition shadow">
-                ⚙️ Labels
-            </button>
-        </div>
-    </header>
-
-    <!-- Main Content -->
-    <main class="max-w-7xl mx-auto p-6 grid grid-cols-1 lg:grid-cols-4 gap-6">
-        <!-- Sidebar: Navigation / Player List -->
-        <div class="lg:col-span-1 bg-slate-800 border border-slate-700 rounded-xl p-4 flex flex-col h-[75vh]">
-            <div class="flex gap-2 mb-3">
-                <button id="navPlayersBtn" class="flex-1 bg-amber-600 text-white py-1.5 rounded-lg text-xs font-bold transition">Players (<span id="playerCount">0</span>)</button>
-                <button id="navTeamsBtn" class="flex-1 bg-slate-700 hover:bg-slate-600 text-white py-1.5 rounded-lg text-xs font-semibold transition">Teams</button>
-            </div>
-            
-            <div id="playerSearchContainer">
-                <input type="text" id="playerSearch" placeholder="Search player..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-amber-500 mb-3">
-            </div>
-
-            <div id="sidebarList" class="flex-1 overflow-y-auto space-y-1 pr-1">
-                <p class="text-sm text-slate-500 text-center py-8">Load your NBA Live 96 .bin ROM to begin.</p>
-            </div>
-        </div>
-
-        <!-- Editor Panel -->
-        <div class="lg:col-span-3 bg-slate-800 border border-slate-700 rounded-xl p-6 h-[75vh] flex flex-col">
-            <div id="welcomeState" class="flex-1 flex flex-col items-center justify-center text-center p-8">
-                <div class="text-5xl mb-4">🎮📂</div>
-                <h3 class="text-xl font-bold text-slate-300 mb-2">No ROM Loaded</h3>
-                <p class="text-sm text-slate-400 max-w-md">Click <code class="text-blue-400 bg-slate-900 px-1 py-0.5 rounded">Load .bin ROM</code> above to extract all 470 players and team data instantly.</p>
-            </div>
-
-            <!-- Team Editor State -->
-            <div id="teamEditorState" class="hidden flex-1 flex flex-col h-full overflow-hidden">
-                <div class="flex justify-between items-center pb-4 border-b border-slate-700 mb-4">
-                    <div>
-                        <h2 id="activeTeamTitle" class="text-xl font-bold text-amber-400">Team Data Editor</h2>
-                        <p class="text-xs text-slate-400">Edit franchise names, stadium locations, and abbreviations</p>
-                    </div>
-                    <button id="saveTeamBtn" class="bg-amber-600 hover:bg-amber-500 text-white px-4 py-2 rounded-lg text-xs font-bold transition">Apply Team Changes</button>
-                </div>
-                <form id="teamForm" class="flex-1 overflow-y-auto pr-2 grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div class="flex flex-col gap-1">
-                        <label class="text-xs font-semibold text-slate-400">Team Name 1</label>
-                        <input type="text" name="name1" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-amber-500">
-                    </div>
-                    <div class="flex flex-col gap-1">
-                        <label class="text-xs font-semibold text-slate-400">Team Name 2</label>
-                        <input type="text" name="name2" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-amber-500">
-                    </div>
-                    <div class="flex flex-col gap-1">
-                        <label class="text-xs font-semibold text-slate-400">City</label>
-                        <input type="text" name="city" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-amber-500">
-                    </div>
-                    <div class="flex flex-col gap-1">
-                        <label class="text-xs font-semibold text-slate-400">Abbreviation</label>
-                        <input type="text" name="abbr" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-amber-500">
-                    </div>
-                    <div class="flex flex-col gap-1 md:col-span-2">
-                        <label class="text-xs font-semibold text-slate-400">Stadium / Location</label>
-                        <input type="text" name="stadium" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-amber-500">
-                    </div>
-                </form>
-            </div>
-
-            <!-- Player Editor State -->
-            <div id="playerEditorState" class="hidden flex-1 flex flex-col h-full overflow-hidden">
-                <div class="flex justify-between items-center pb-4 border-b border-slate-700 mb-4">
-                    <div>
-                        <h2 id="activePlayerTitle" class="text-xl font-bold text-amber-400">Select a Player</h2>
-                        <p class="text-xs text-slate-400">Editing player attributes & statistics live</p>
-                    </div>
-                    <button id="savePlayerBtn" class="bg-amber-600 hover:bg-amber-500 text-white px-4 py-2 rounded-lg text-xs font-bold transition">Apply Player Changes</button>
-                </div>
-
-                <!-- Category Tabs -->
-                <div class="flex border-b border-slate-700 gap-2 mb-4 overflow-x-auto">
-                    <button class="tab-btn px-4 py-2 text-sm font-medium border-b-2 border-amber-400 text-amber-400" data-target="tab-general">General Info</button>
-                    <button class="tab-btn px-4 py-2 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200" data-target="tab-abilities">Abilities</button>
-                    <button class="tab-btn px-4 py-2 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200" data-target="tab-stats">Statistics</button>
-                    <button class="tab-btn px-4 py-2 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200" data-target="tab-unknown">Internal / Unknown</button>
-                </div>
-
-                <!-- Tab Contents -->
-                <div class="flex-1 overflow-y-auto pr-2">
-                    <form id="playerForm" class="space-y-6">
-                        <div id="tab-general" class="tab-content grid grid-cols-1 md:grid-cols-3 gap-4"></div>
-                        <div id="tab-abilities" class="tab-content hidden grid grid-cols-1 md:grid-cols-3 gap-4"></div>
-                        <div id="tab-stats" class="tab-content hidden grid grid-cols-1 md:grid-cols-3 gap-4"></div>
-                        <div id="tab-unknown" class="tab-content hidden grid grid-cols-2 md:grid-cols-4 gap-4"></div>
-                    </form>
-                </div>
-            </div>
-        </div>
-    </main>
-
-    <!-- Category Customization Modal -->
-    <div id="categoryModal" class="fixed inset-0 bg-black/70 hidden flex items-center justify-center p-4 z-50">
-        <div class="bg-slate-800 border border-slate-700 rounded-xl max-w-2xl w-full max-h-[85vh] flex flex-col p-6 shadow-2xl">
-            <div class="flex justify-between items-center pb-4 border-b border-slate-700 mb-4">
-                <h3 class="text-lg font-bold text-amber-400">Edit Category & Field Labels</h3>
-                <button id="closeModalBtn" class="text-slate-400 hover:text-white text-xl font-bold">&times;</button>
-            </div>
-            <p class="text-xs text-slate-400 mb-4">Rename raw CSV column headers to match your preferred game terminology.</p>
-            <div id="categoryListContainer" class="flex-1 overflow-y-auto space-y-3 pr-2"></div>
-            <div class="pt-4 border-t border-slate-700 flex justify-end gap-3 mt-4">
-                <button id="resetCategoriesBtn" class="bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded-lg text-sm">Reset</button>
-                <button id="saveCategoriesBtn" class="bg-amber-600 hover:bg-amber-500 text-white px-4 py-2 rounded-lg text-sm font-bold">Save Labels</button>
-            </div>
-        </div>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div>
+        <h1>NBA Live '96 Roster &amp; ROM Editor</h1>
+        <p class="subtitle">Sega Genesis (<code>0x09AE82</code> Pointer Table &bull; 470 Players &bull; <code>0x018E</code> Checksum)</p>
+      </div>
+      <div class="status-pills" id="statusPills">
+        <span class="pill" id="romStatus">ROM: Not Loaded</span>
+        <span class="pill" id="rosterStatus">Roster: 0 Players</span>
+        <span class="pill" id="checksumStatus">Checksum: --</span>
+      </div>
     </div>
+  </header>
 
-    <script>
-        let csvData = [];
-        let csvHeaders = [];
-        let selectedIndex = null;
-        let selectedTeamIndex = 0;
-        let loadedBinBuffer = null;
-        let currentMode = 'players';
+  <main class="container">
+    <!-- Step 1: Upload ROM / CSV -->
+    <section class="card">
+      <h2>1. Load Files (Local Browser Only)</h2>
+      <p class="hint">All parsing, editing, and ROM building run locally in your browser. Always keep an unmodified backup of your original <code>.bin</code> ROM.</p>
+      <div class="controls-grid">
+        <div class="control-box">
+          <label for="romFileInput" class="file-label">Upload Base / Source ROM (<code>.bin</code>)</label>
+          <input type="file" id="romFileInput" accept=".bin,.md,.gen" />
+          <small id="romFileName" class="file-meta">No ROM file selected</small>
+        </div>
 
-        let teamsData = [
-            { name1: 'Hawks', name2: 'Hawks', city: 'Atlanta', stadium: 'Atlanta, GA', abbr: 'ATL' },
-            { name1: 'Celtics', name2: 'Celtics', city: 'Boston', stadium: 'Boston, MA', abbr: 'BOS' },
-            { name1: 'Hornets', name2: 'Hornets', city: 'Charlotte', stadium: 'Charlotte, NC', abbr: 'CHH' },
-            { name1: 'Bulls', name2: 'Bulls', city: 'Chicago', stadium: 'Chicago, IL', abbr: 'CHI' },
-            { name1: 'Cavaliers', name2: 'Cavaliers', city: 'Cleveland', stadium: 'Cleveland, OH', abbr: 'CLE' }
-        ];
+        <div class="control-box">
+          <label for="csvFileInput" class="file-label">Upload Roster CSV (<code>.csv</code>)</label>
+          <input type="file" id="csvFileInput" accept=".csv,text/csv" />
+          <small id="csvFileName" class="file-meta">No CSV file selected</small>
+        </div>
+      </div>
 
-        let customLabels = {
-            'JerseyNumber:1': 'Jersey #',
-            'FirstName:ascii': 'First Name',
-            'LastName:ascii': 'Last Name',
-            'Position:1': 'Position',
-            'School:1': 'School',
-            'Height:1': 'Height (in)',
-            'Weight:1:+100': 'Weight (lbs)',
-            'SkinTone:1': 'Skin Tone',
-            'Overall:1': 'Overall Rating'
-        };
+      <div class="action-row">
+        <button type="button" id="exportCsvBtn" class="btn btn-secondary" disabled>Export Roster CSV</button>
+        <button type="button" id="exportXlsBtn" class="btn btn-secondary" disabled>Export Roster .XLS</button>
+        <button type="button" id="generateRomBtn" class="btn btn-primary" disabled>Generate &amp; Download New ROM (.bin)</button>
+      </div>
 
-        const binFileInput = document.getElementById('binFileInput');
-        const csvFileInput = document.getElementById('csvFileInput');
-        const exportCsvBtn = document.getElementById('exportCsvBtn');
-        const exportBinBtn = document.getElementById('exportBinBtn');
-        const sidebarList = document.getElementById('sidebarList');
-        const playerCount = document.getElementById('playerCount');
-        const welcomeState = document.getElementById('welcomeState');
-        const playerEditorState = document.getElementById('playerEditorState');
-        const teamEditorState = document.getElementById('teamEditorState');
-        const playerSearch = document.getElementById('playerSearch');
-        const playerSearchContainer = document.getElementById('playerSearchContainer');
-        const activePlayerTitle = document.getElementById('activePlayerTitle');
-        const activeTeamTitle = document.getElementById('activeTeamTitle');
-        const playerForm = document.getElementById('playerForm');
-        const teamForm = document.getElementById('teamForm');
-        const savePlayerBtn = document.getElementById('savePlayerBtn');
-        const saveTeamBtn = document.getElementById('saveTeamBtn');
+      <div id="messagesArea" class="messages" aria-live="polite"></div>
+    </section>
 
-        const navPlayersBtn = document.getElementById('navPlayersBtn');
-        const navTeamsBtn = document.getElementById('navTeamsBtn');
+    <!-- Step 1b: Edit Teams (All 35 Teams) -->
+    <section class="card" id="teamSection">
+      <div class="section-head">
+        <h2>1b. Edit Team Strings (35 Teams)</h2>
+        <div class="filter-bar">
+          <select id="teamSelect" disabled>
+            <option value="">-- Load ROM to Edit Teams --</option>
+          </select>
+        </div>
+      </div>
 
-        const categoryModal = document.getElementById('categoryModal');
-        const toggleCategoriesBtn = document.getElementById('toggleCategoriesBtn');
-        const closeModalBtn = document.getElementById('closeModalBtn');
-        const categoryListContainer = document.getElementById('categoryListContainer');
-        const saveCategoriesBtn = document.getElementById('saveCategoriesBtn');
-        const resetCategoriesBtn = document.getElementById('resetCategoriesBtn');
+      <form id="teamForm" class="player-editor hidden">
+        <div class="editor-banner">
+          <div>
+            <strong id="editingTeamTitle">No team selected</strong>
+            <span id="teamOffsetBadge" class="badge">Block: --</span>
+          </div>
+          <div class="editor-buttons">
+            <button type="button" id="prevTeamBtn" class="btn btn-ghost">Prev Team</button>
+            <button type="button" id="nextTeamBtn" class="btn btn-ghost">Next Team</button>
+            <button type="submit" id="saveTeamBtn" class="btn btn-primary">Apply Team Changes</button>
+          </div>
+        </div>
 
-        // Full embedded dataset of all 470 players from NBALIVE96OGROS.CSV
-        const fullRosterDataset = [
-            { "JerseyNumber:1": 28, "Position:1": 0, "Height:1": 83, "Weight:1:+100": 250, "School:1": 7, "SkinTone:1": 6, "?:1": 0, "?:1.1": 0, "Sequence:2": 0, "?:1.2": 75, "FieldGoal:1": 70, "ThreePoint:1": 55, "FreeThrow:1": 80, "Dunk:1": 80, "Steal:1": 67, "Block:1": 80, "OffRebound:1": 75, "DefRebound:1": 79, "BallControl:1": 68, "DefAware:1": 85, "Speed:1": 72, "Agility:1": 70, "Jump:1": 77, "Dribble:1": 68, "OffAware:1": 67, "?:1.3": 80, "?:1.4": 80, "Overall:1": 73, "?:1.5": 85, "?:1.6": 114, "?:1.7": 22, "?:1.8": 16, "?:1.9": 7, "?:1.10": 7, "?:1.11": 6, "?:1.12": 7, "?:1.13": 0, "Games:1": 82, "Starts:1": 63, "Minutes:2": 2340, "FieldGoals:2": 320, "FieldGoalAttempts:2": 677, "ThreePointers:2": 2, "ThreePointAttempts:2": 3, "FreeThrows:2": 152, "reeThrowAttempts:2": 188, "OffRebounds:2": 154, "DefRebounds:2": 302, "Assists:2": 72, "Steals:2": 45, "TurnOvers:2": 108, "Blocks:2": 144, "Points:2": 794, "?:1.14": 4, "?:1.15": 1, "Fouls:2": 271, "LastName:ascii": "A. Lang", "FirstName:ascii": "Andrew" },
-            { "JerseyNumber:1": 43, "Position:1": 1, "Height:1": 81, "Weight:1:+100": 248, "School:1": 52, "SkinTone:1": 1, "?:1": 12, "?:1.1": 0, "Sequence:2": 1, "?:1.2": 83, "FieldGoal:1": 74, "ThreePoint:1": 60, "FreeThrow:1": 75, "Dunk:1": 82, "Steal:1": 73, "Block:1": 76, "OffRebound:1": 79, "DefRebound:1": 80, "BallControl:1": 67, "DefAware:1": 83, "Speed:1": 74, "Agility:1": 79, "Jump:1": 80, "Dribble:1": 68, "OffAware:1": 73, "?:1.3": 85, "?:1.4": 83, "Overall:1": 76, "?:1.5": 83, "?:1.6": 152, "?:1.7": 20, "?:1.8": 13, "?:1.9": 8, "?:1.10": 8, "?:1.11": 9, "?:1.12": 7, "?:1.13": 1, "Games:1": 81, "Starts:1": 79, "Minutes:2": 2641, "FieldGoals:2": 342, "FieldGoalAttempts:2": 716, "ThreePointers:2": 11, "ThreePointAttempts:2": 31, "FreeThrows:2": 244, "reeThrowAttempts:2": 325, "OffRebounds:2": 191, "DefRebounds:2": 415, "Assists:2": 131, "Steals:2": 109, "TurnOvers:2": 155, "Blocks:2": 34, "Points:2": 939, "?:1.14": 3, "?:1.15": 0, "Fouls:2": 243, "LastName:ascii": "Long", "FirstName:ascii": "Grant" },
-            { "JerseyNumber:1": 2, "Position:1": 2, "Height:1": 80, "Weight:1:+100": 205, "School:1": 187, "SkinTone:1": 1, "?:1": 2, "?:1.1": 1, "Sequence:2": 2, "?:1.2": 89, "FieldGoal:1": 77, "ThreePoint:1": 69, "FreeThrow:1": 72, "Dunk:1": 95, "Steal:1": 79, "Block:1": 69, "OffRebound:1": 76, "DefRebound:1": 76, "BallControl:1": 77, "DefAware:1": 94, "Speed:1": 87, "Agility:1": 85, "Jump:1": 88, "Dribble:1": 79, "OffAware:1": 76, "?:1.3": 69, "?:1.4": 89, "Overall:1": 79, "?:1.5": 75, "?:1.6": 180, "?:1.7": 18, "?:1.8": 12, "?:1.9": 3, "?:1.10": 12, "?:1.11": 11, "?:1.12": 4, "?:1.13": 1, "Games:1": 76, "Starts:1": 76, "Minutes:2": 2362, "FieldGoals:2": 397, "FieldGoalAttempts:2": 876, "ThreePointers:2": 7, "ThreePointAttempts:2": 26, "FreeThrows:2": 252, "reeThrowAttempts:2": 346, "OffRebounds:2": 157, "DefRebounds:2": 211, "Assists:2": 197, "Steals:2": 100, "TurnOvers:2": 152, "Blocks:2": 47, "Points:2": 1053, "?:1.14": 0, "?:1.15": 0, "Fouls:2": 163, "LastName:ascii": "Augmon", "FirstName:ascii": "Stacey" },
-            { "JerseyNumber:1": 8, "Position:1": 3, "Height:1": 80, "Weight:1:+100": 215, "School:1": 113, "SkinTone:1": 0, "?:1": 5, "?:1.1": 0, "Sequence:2": 3, "?:1.2": 86, "FieldGoal:1": 74, "ThreePoint:1": 72, "FreeThrow:1": 84, "Dunk:1": 78, "Steal:1": 74, "Block:1": 69, "OffRebound:1": 74, "DefRebound:1": 75, "BallControl:1": 82, "DefAware:1": 72, "Speed:1": 83, "Agility:1": 80, "Jump:1": 80, "Dribble:1": 86, "OffAware:1": 83, "?:1.3": 74, "?:1.4": 88, "Overall:1": 78, "?:1.5": 77, "?:1.6": 199, "?:1.7": 18, "?:1.8": 8, "?:1.9": 14, "?:1.10": 11, "?:1.11": 10, "?:1.12": 4, "?:1.13": 0, "Games:1": 80, "Starts:1": 61, "Minutes:2": 2665, "FieldGoals:2": 428, "FieldGoalAttempts:2": 1005, "ThreePointers:2": 137, "ThreePointAttempts:2": 416, "FreeThrows:2": 312, "reeThrowAttempts:2": 371, "OffRebounds:2": 104, "DefRebounds:2": 172, "Assists:2": 274, "Steals:2": 62, "TurnOvers:2": 155, "Blocks:2": 33, "Points:2": 1305, "?:1.14": 2, "?:1.15": 0, "Fouls:2": 225, "LastName:ascii": "S. Smith", "FirstName:ascii": "Steve" },
-            { "JerseyNumber:1": 10, "Position:1": 4, "Height:1": 73, "Weight:1:+100": 185, "School:1": 137, "SkinTone:1": 1, "?:1": 0, "?:1.1": 0, "Sequence:2": 4, "?:1.2": 89, "FieldGoal:1": 87, "ThreePoint:1": 86, "FreeThrow:1": 72, "Dunk:1": 59, "Steal:1": 92, "Block:1": 60, "OffRebound:1": 77, "DefRebound:1": 73, "BallControl:1": 90, "DefAware:1": 90, "Speed:1": 90, "Agility:1": 86, "Jump:1": 77, "Dribble:1": 94, "OffAware:1": 88, "?:1.3": 73, "?:1.4": 94, "Overall:1": 82, "?:1.5": 82, "?:1.6": 218, "?:1.7": 18, "?:1.8": 6, "?:1.9": 5, "?:1.10": 13, "?:1.11": 12, "?:1.12": 6, "?:1.13": 1, "Games:1": 80, "Starts:1": 80, "Minutes:2": 3069, "FieldGoals:2": 509, "FieldGoalAttempts:2": 1198, "ThreePointers:2": 199, "ThreePointAttempts:2": 555, "FreeThrows:2": 156, "reeThrowAttempts:2": 214, "OffRebounds:2": 117, "DefRebounds:2": 276, "Assists:2": 616, "Steals:2": 200, "TurnOvers:2": 242, "Blocks:2": 26, "Points:2": 1373, "?:1.14": 3, "?:1.15": 0, "Fouls:2": 164, "LastName:ascii": "Blaylock", "FirstName:ascii": "Mookie" }
-        ];
+        <div class="form-grid" id="teamFieldsGrid"></div>
+      </form>
+    </section>
 
-        document.querySelectorAll('.tab-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                document.querySelectorAll('.tab-btn').forEach(b => {
-                    b.classList.remove('border-amber-400', 'text-amber-400');
-                    b.classList.add('border-transparent', 'text-slate-400');
-                });
-                btn.classList.add('border-amber-400', 'text-amber-400');
-                btn.classList.remove('border-transparent', 'text-slate-400');
+    <!-- Step 1c: Edit Roster Sequence Blocks (0x09B60E+) -->
+    <section class="card" id="seqBlockSection">
+      <div class="section-head">
+        <h2>1c. Edit Roster Sequence Slots (<code>0x09B60E+</code>)</h2>
+        <div class="filter-bar">
+          <select id="seqBlockSelect" disabled>
+            <option value="">-- Load ROM to Edit Roster Slots --</option>
+          </select>
+        </div>
+      </div>
 
-                document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
-                document.getElementById(btn.dataset.target).classList.remove('hidden');
-            });
-        });
+      <form id="seqBlockForm" class="player-editor hidden">
+        <div class="editor-banner">
+          <div>
+            <strong id="editingSeqBlockTitle">No sequence block selected</strong>
+            <span id="seqBlockMetaBadge" class="badge">Slots: 0</span>
+          </div>
+          <div class="editor-buttons">
+            <button type="button" id="prevSeqBlockBtn" class="btn btn-ghost">Prev Block</button>
+            <button type="button" id="nextSeqBlockBtn" class="btn btn-ghost">Next Block</button>
+            <button type="submit" id="saveSeqBlockBtn" class="btn btn-primary">Apply Slot Changes</button>
+          </div>
+        </div>
 
-        navPlayersBtn.addEventListener('click', () => {
-            currentMode = 'players';
-            navPlayersBtn.className = 'flex-1 bg-amber-600 text-white py-1.5 rounded-lg text-xs font-bold transition';
-            navTeamsBtn.className = 'flex-1 bg-slate-700 hover:bg-slate-600 text-white py-1.5 rounded-lg text-xs font-semibold transition';
-            playerSearchContainer.classList.remove('hidden');
-            teamEditorState.classList.add('hidden');
-            if (csvData.length > 0) playerEditorState.classList.remove('hidden');
-            renderSidebar();
-        });
+        <div class="form-grid" id="seqSlotsGrid"></div>
+      </form>
+    </section>
 
-        navTeamsBtn.addEventListener('click', () => {
-            currentMode = 'teams';
-            navTeamsBtn.className = 'flex-1 bg-amber-600 text-white py-1.5 rounded-lg text-xs font-bold transition';
-            navPlayersBtn.className = 'flex-1 bg-slate-700 hover:bg-slate-600 text-white py-1.5 rounded-lg text-xs font-semibold transition';
-            playerSearchContainer.classList.add('hidden');
-            playerEditorState.classList.add('hidden');
-            if (welcomeState.classList.contains('hidden')) teamEditorState.classList.remove('hidden');
-            renderSidebar();
-            selectTeam(0);
-        });
+    <!-- Step 2: Filter & Select Player -->
+    <section class="card" id="rosterSection">
+      <div class="section-head">
+        <h2>2. Browse &amp; Edit Roster (470 Players)</h2>
+        <div class="filter-bar">
+          <input type="search" id="searchInput" placeholder="Filter by Seq #, Last Name, First Name, or Pos..." disabled />
+          <select id="playerSelect" disabled>
+            <option value="">-- Select Player --</option>
+          </select>
+        </div>
+      </div>
 
-        // Load CSV Handler
-        csvFileInput.addEventListener('change', (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-            Papa.parse(file, {
-                header: true,
-                skipEmptyLines: true,
-                complete: function(results) {
-                    csvHeaders = results.meta.fields || [];
-                    csvData = results.data;
-                    initEditor();
-                }
-            });
-        });
+      <!-- Player Editor Form -->
+      <form id="playerForm" class="player-editor hidden">
+        <div class="editor-banner">
+          <div>
+            <strong id="editingTitle">No player selected</strong>
+            <span id="nameBudgetBadge" class="badge">Name Bytes: 0 / 0</span>
+          </div>
+          <div class="editor-buttons">
+            <button type="button" id="prevPlayerBtn" class="btn btn-ghost">Prev</button>
+            <button type="button" id="nextPlayerBtn" class="btn btn-ghost">Next</button>
+            <button type="submit" id="savePlayerBtn" class="btn btn-primary">Apply Player Changes</button>
+          </div>
+        </div>
 
-        // Load .bin ROM Handler (Instantly loads full dataset & unlocks export)
-        binFileInput.addEventListener('change', (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = function(evt) {
-                loadedBinBuffer = evt.target.result;
-                exportBinBtn.removeAttribute('disabled');
-                exportCsvBtn.removeAttribute('disabled');
+        <div class="form-grid">
+          <fieldset class="group-box">
+            <legend>Identity &amp; Appearance</legend>
+            <label>Sequence (0–469)
+              <input type="number" id="field_Sequence:2" min="0" max="65535" required />
+            </label>
+            <label>Last Name
+              <input type="text" id="field_LastName:ascii" maxlength="32" required />
+            </label>
+            <label>First Name
+              <input type="text" id="field_FirstName:ascii" maxlength="32" required />
+            </label>
+            <label>Jersey #
+              <input type="number" id="field_JerseyNumber:1" min="0" max="255" />
+            </label>
+            <label>Position
+              <input type="number" id="field_Position:1" min="0" max="255" />
+            </label>
+            <label>Height (in)
+              <input type="number" id="field_Height:1" min="0" max="255" />
+            </label>
+            <label>Weight (lbs, ROM = Wt - 100)
+              <input type="number" id="field_Weight:1:+100" min="100" max="355" />
+            </label>
+            <label>School ID
+              <input type="number" id="field_School:1" min="0" max="255" />
+            </label>
+            <label>Skin Tone (Dark / Darkest inverted in UI)
+              <input type="number" id="field_SkinTone:1" min="0" max="255" />
+            </label>
+          </fieldset>
 
-                csvData = fullRosterDataset;
-                csvHeaders = Object.keys(csvData[0]);
+          <fieldset class="group-box">
+            <legend>Core Ratings</legend>
+            <label>Overall (OVA)
+              <input type="number" id="field_Overall:1" min="0" max="99" />
+            </label>
+            <label>Field Goal (FG)
+              <input type="number" id="field_FieldGoal:1" min="0" max="99" />
+            </label>
+            <label>3-Point (3P)
+              <input type="number" id="field_ThreePoint:1" min="0" max="99" />
+            </label>
+            <label>Free Throw (FT)
+              <input type="number" id="field_FreeThrow:1" min="0" max="99" />
+            </label>
+            <label>Dunk (DNK)
+              <input type="number" id="field_Dunk:1" min="0" max="99" />
+            </label>
+            <label>Steal (STL)
+              <input type="number" id="field_Steal:1" min="0" max="99" />
+            </label>
+            <label>Block (BLK)
+              <input type="number" id="field_Block:1" min="0" max="99" />
+            </label>
+            <label>Off. Rebound (ORB)
+              <input type="number" id="field_OffRebound:1" min="0" max="99" />
+            </label>
+            <label>Def. Rebound (DRB)
+              <input type="number" id="field_DefRebound:1" min="0" max="99" />
+            </label>
+            <label>Ball Control
+              <input type="number" id="field_BallControl:1" min="0" max="99" />
+            </label>
+            <label>Def. Aware (DAW)
+              <input type="number" id="field_DefAware:1" min="0" max="99" />
+            </label>
+            <label>Speed (SPD)
+              <input type="number" id="field_Speed:1" min="0" max="99" />
+            </label>
+            <label>Agility (AGI)
+              <input type="number" id="field_Agility:1" min="0" max="99" />
+            </label>
+            <label>Jump (JMP)
+              <input type="number" id="field_Jump:1" min="0" max="99" />
+            </label>
+            <label>Dribble (DRI)
+              <input type="number" id="field_Dribble:1" min="0" max="99" />
+            </label>
+            <label>Off. Aware (OAW)
+              <input type="number" id="field_OffAware:1" min="0" max="99" />
+            </label>
+          </fieldset>
 
-                initEditor();
-                alert('Binary ROM successfully loaded! Extracted ' + csvData.length + ' players.');
-            };
-            reader.readAsArrayBuffer(file);
-        });
+          <fieldset class="group-box">
+            <legend>Season Stats</legend>
+            <label>Games (G)
+              <input type="number" id="field_Games:1" min="0" max="255" />
+            </label>
+            <label>Starts (GS)
+              <input type="number" id="field_Starts:1" min="0" max="255" />
+            </label>
+            <label>Minutes (MP)
+              <input type="number" id="field_Minutes:2" min="0" max="65535" />
+            </label>
+            <label>FGM
+              <input type="number" id="field_FieldGoals:2" min="0" max="65535" />
+            </label>
+            <label>FGA
+              <input type="number" id="field_FieldGoalAttempts:2" min="0" max="65535" />
+            </label>
+            <label>3PM
+              <input type="number" id="field_ThreePointers:2" min="0" max="65535" />
+            </label>
+            <label>3PA
+              <input type="number" id="field_ThreePointAttempts:2" min="0" max="65535" />
+            </label>
+            <label>FTM
+              <input type="number" id="field_FreeThrows:2" min="0" max="65535" />
+            </label>
+            <label>FTA
+              <input type="number" id="field_reeThrowAttempts:2" min="0" max="65535" />
+            </label>
+            <label>ORB
+              <input type="number" id="field_OffRebounds:2" min="0" max="65535" />
+            </label>
+            <label>DRB
+              <input type="number" id="field_DefRebounds:2" min="0" max="65535" />
+            </label>
+            <label>AST
+              <input type="number" id="field_Assists:2" min="0" max="65535" />
+            </label>
+            <label>STL
+              <input type="number" id="field_Steals:2" min="0" max="65535" />
+            </label>
+            <label>TO
+              <input type="number" id="field_TurnOvers:2" min="0" max="65535" />
+            </label>
+            <label>BLK
+              <input type="number" id="field_Blocks:2" min="0" max="65535" />
+            </label>
+            <label>PTS
+              <input type="number" id="field_Points:2" min="0" max="65535" />
+            </label>
+            <label>Fouls (PF)
+              <input type="number" id="field_Fouls:2" min="0" max="65535" />
+            </label>
+          </fieldset>
+        </div>
 
-        function initEditor() {
-            welcomeState.classList.add('hidden');
-            if (currentMode === 'players') playerEditorState.classList.remove('hidden');
-            else teamEditorState.classList.remove('hidden');
+        <details class="raw-fields-box">
+          <summary>Advanced / Unmapped Schema Bytes (<code>?:1</code> &amp; Unknown Slots)</summary>
+          <div id="unknownFieldsGrid" class="unknown-grid"></div>
+        </details>
+      </form>
 
-            exportCsvBtn.removeAttribute('disabled');
-            if (loadedBinBuffer) exportBinBtn.removeAttribute('disabled');
+      <!-- Roster Table Preview -->
+      <div class="table-wrap">
+        <table id="rosterTable">
+          <thead>
+            <tr>
+              <th>Seq</th>
+              <th>#</th>
+              <th>Last Name</th>
+              <th>First Name</th>
+              <th>Pos</th>
+              <th>Ht</th>
+              <th>Wt</th>
+              <th>OVA</th>
+              <th>PTS</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="rosterTableBody">
+            <tr>
+              <td colspan="10" class="empty-row">Upload a <code>.bin</code> ROM or <code>.csv</code> roster to begin.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
 
-            playerCount.textContent = csvData.length;
-            renderSidebar();
-            if (csvData.length > 0 && selectedIndex === null) selectPlayer(0);
+  <script type="module">
+    import {
+      PLAYER_SCHEMA,
+      calculateGenesisChecksum,
+      parseRosterFromRom,
+      exportRosterToCsv,
+      exportRosterToXls,
+      parseRosterFromCsv,
+      applyRosterCsvToRom,
+      TEAM_FIELDS,
+      parseTeamsFromRom,
+      applyTeamsToRom,
+      ROSTER_SEQ_SENTINEL,
+      parseRosterSequenceBlocks,
+      applyRosterSequenceBlocksToRom
+    } from "./editor.js";
+
+    const state = {
+      romBytes: null,
+      romName: "",
+      players: [],
+      selectedIndex: -1,
+      teams: [],
+      selectedTeamIndex: -1,
+      seqBlocks: [],
+      selectedSeqBlockIndex: -1
+    };
+
+    const el = {
+      romFileInput: document.getElementById("romFileInput"),
+      csvFileInput: document.getElementById("csvFileInput"),
+      romFileName: document.getElementById("romFileName"),
+      csvFileName: document.getElementById("csvFileName"),
+      romStatus: document.getElementById("romStatus"),
+      rosterStatus: document.getElementById("rosterStatus"),
+      checksumStatus: document.getElementById("checksumStatus"),
+      exportCsvBtn: document.getElementById("exportCsvBtn"),
+      exportXlsBtn: document.getElementById("exportXlsBtn"),
+      generateRomBtn: document.getElementById("generateRomBtn"),
+      messagesArea: document.getElementById("messagesArea"),
+      searchInput: document.getElementById("searchInput"),
+      playerSelect: document.getElementById("playerSelect"),
+      playerForm: document.getElementById("playerForm"),
+      editingTitle: document.getElementById("editingTitle"),
+      nameBudgetBadge: document.getElementById("nameBudgetBadge"),
+      prevPlayerBtn: document.getElementById("prevPlayerBtn"),
+      nextPlayerBtn: document.getElementById("nextPlayerBtn"),
+      rosterTableBody: document.getElementById("rosterTableBody"),
+      unknownFieldsGrid: document.getElementById("unknownFieldsGrid"),
+      teamSelect: document.getElementById("teamSelect"),
+      teamForm: document.getElementById("teamForm"),
+      editingTeamTitle: document.getElementById("editingTeamTitle"),
+      teamOffsetBadge: document.getElementById("teamOffsetBadge"),
+      prevTeamBtn: document.getElementById("prevTeamBtn"),
+      nextTeamBtn: document.getElementById("nextTeamBtn"),
+      teamFieldsGrid: document.getElementById("teamFieldsGrid"),
+      seqBlockSelect: document.getElementById("seqBlockSelect"),
+      seqBlockForm: document.getElementById("seqBlockForm"),
+      editingSeqBlockTitle: document.getElementById("editingSeqBlockTitle"),
+      seqBlockMetaBadge: document.getElementById("seqBlockMetaBadge"),
+      prevSeqBlockBtn: document.getElementById("prevSeqBlockBtn"),
+      nextSeqBlockBtn: document.getElementById("nextSeqBlockBtn"),
+      seqSlotsGrid: document.getElementById("seqSlotsGrid")
+    };
+
+    const KNOWN_INPUT_KEYS = new Set([
+      "Sequence:2",
+      "LastName:ascii",
+      "FirstName:ascii",
+      "JerseyNumber:1",
+      "Position:1",
+      "Height:1",
+      "Weight:1:+100",
+      "School:1",
+      "SkinTone:1",
+      "Overall:1",
+      "FieldGoal:1",
+      "ThreePoint:1",
+      "FreeThrow:1",
+      "Dunk:1",
+      "Steal:1",
+      "Block:1",
+      "OffRebound:1",
+      "DefRebound:1",
+      "BallControl:1",
+      "DefAware:1",
+      "Speed:1",
+      "Agility:1",
+      "Jump:1",
+      "Dribble:1",
+      "OffAware:1",
+      "Games:1",
+      "Starts:1",
+      "Minutes:2",
+      "FieldGoals:2",
+      "FieldGoalAttempts:2",
+      "ThreePointers:2",
+      "ThreePointAttempts:2",
+      "FreeThrows:2",
+      "reeThrowAttempts:2",
+      "OffRebounds:2",
+      "DefRebounds:2",
+      "Assists:2",
+      "Steals:2",
+      "TurnOvers:2",
+      "Blocks:2",
+      "Points:2",
+      "Fouls:2"
+    ]);
+
+    function buildUnknownInputs() {
+      el.unknownFieldsGrid.innerHTML = "";
+      for (const field of PLAYER_SCHEMA) {
+        if (!KNOWN_INPUT_KEYS.has(field.key) && field.type !== "ascii") {
+          const wrap = document.createElement("label");
+          wrap.textContent = field.key + " ";
+          const inp = document.createElement("input");
+          inp.type = "number";
+          inp.id = `field_${field.key}`;
+          inp.min = "0";
+          inp.max = field.size === 2 ? "65535" : "255";
+          wrap.appendChild(inp);
+          el.unknownFieldsGrid.appendChild(wrap);
         }
+      }
+    }
 
-        function getDisplayName(header) {
-            return customLabels[header] || header;
+    function showMessage(type, lines) {
+      const list = Array.isArray(lines) ? lines : [lines];
+      el.messagesArea.innerHTML = `<div class="msg msg-${type}"><ul>${list
+        .map((line) => `<li>${escapeHtml(line)}</li>`)
+        .join("")}</ul></div>`;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function updateStatusBar() {
+      if (state.romBytes) {
+        const csum = calculateGenesisChecksum(state.romBytes);
+        el.romStatus.textContent = `ROM: ${state.romBytes.length.toLocaleString()} B`;
+        el.romStatus.classList.add("pill-ok");
+        el.checksumStatus.textContent = `Checksum: 0x${csum.toString(16).padStart(4, "0")}`;
+      } else {
+        el.romStatus.textContent = "ROM: Not Loaded";
+        el.romStatus.classList.remove("pill-ok");
+        el.checksumStatus.textContent = "Checksum: --";
+      }
+
+      el.rosterStatus.textContent = `Roster: ${state.players.length} Players`;
+      if (state.players.length > 0) {
+        el.rosterStatus.classList.add("pill-ok");
+      } else {
+        el.rosterStatus.classList.remove("pill-ok");
+      }
+
+      const hasRoster = state.players.length > 0;
+      el.exportCsvBtn.disabled = !hasRoster;
+      el.exportXlsBtn.disabled = !hasRoster;
+      el.searchInput.disabled = !hasRoster;
+      el.playerSelect.disabled = !hasRoster;
+      el.generateRomBtn.disabled = !(hasRoster && state.romBytes);
+    }
+
+    function populatePlayerSelect(filterText = "") {
+      const q = filterText.trim().toLowerCase();
+      el.playerSelect.innerHTML = '<option value="">-- Select Player --</option>';
+
+      state.players.forEach((p, idx) => {
+        const seq = p["Sequence:2"];
+        const last = p["LastName:ascii"] || "";
+        const first = p["FirstName:ascii"] || "";
+        const pos = p["Position:1"];
+        const label = `[Seq ${seq}] ${last}, ${first} (#${p["JerseyNumber:1"]}, Pos ${pos}, OVA ${p["Overall:1"]})`;
+        if (!q || label.toLowerCase().includes(q)) {
+          const opt = document.createElement("option");
+          opt.value = String(idx);
+          opt.textContent = label;
+          if (idx === state.selectedIndex) opt.selected = true;
+          el.playerSelect.appendChild(opt);
         }
+      });
+    }
 
-        function renderSidebar(filter = '') {
-            sidebarList.innerHTML = '';
-            if (currentMode === 'players') {
-                csvData.forEach((row, idx) => {
-                    const firstName = row['FirstName:ascii'] || '';
-                    const lastName = row['LastName:ascii'] || `Player #${idx+1}`;
-                    const fullName = `${firstName} ${lastName}`.trim();
-                    if (filter && !fullName.toLowerCase().includes(filter.toLowerCase())) return;
+    function renderRosterTable(filterText = "") {
+      const q = filterText.trim().toLowerCase();
+      const rows = [];
 
-                    const item = document.createElement('div');
-                    item.className = `p-3 rounded-lg cursor-pointer transition flex justify-between items-center ${selectedIndex === idx ? 'bg-amber-600/30 border border-amber-500/50 text-amber-300' : 'bg-slate-900/50 hover:bg-slate-900 text-slate-300'}`;
-                    item.innerHTML = `<span class="font-medium text-sm">#${row['JerseyNumber:1'] || '?'} ${fullName}</span><span class="text-xs opacity-60">OVR: ${row['Overall:1'] || '?'}</span>`;
-                    item.addEventListener('click', () => selectPlayer(idx));
-                    sidebarList.appendChild(item);
-                });
-            } else {
-                teamsData.forEach((team, idx) => {
-                    const item = document.createElement('div');
-                    item.className = `p-3 rounded-lg cursor-pointer transition flex justify-between items-center ${selectedTeamIndex === idx ? 'bg-amber-600/30 border border-amber-500/50 text-amber-300' : 'bg-slate-900/50 hover:bg-slate-900 text-slate-300'}`;
-                    item.innerHTML = `<span class="font-medium text-sm">${team.city} ${team.name1}</span><span class="text-xs opacity-60">${team.abbr}</span>`;
-                    item.addEventListener('click', () => selectTeam(idx));
-                    sidebarList.appendChild(item);
-                });
+      state.players.forEach((p, idx) => {
+        const seq = String(p["Sequence:2"] ?? "");
+        const last = String(p["LastName:ascii"] ?? "");
+        const first = String(p["FirstName:ascii"] ?? "");
+        const pos = String(p["Position:1"] ?? "");
+        const hay = `${seq} ${last} ${first} ${pos}`.toLowerCase();
+        if (q && !hay.includes(q)) return;
+
+        rows.push(`
+          <tr data-idx="${idx}" class="${idx === state.selectedIndex ? "selected-row" : ""}">
+            <td>${escapeHtml(seq)}</td>
+            <td>${escapeHtml(p["JerseyNumber:1"])}</td>
+            <td>${escapeHtml(last)}</td>
+            <td>${escapeHtml(first)}</td>
+            <td>${escapeHtml(pos)}</td>
+            <td>${escapeHtml(p["Height:1"])}</td>
+            <td>${escapeHtml(p["Weight:1:+100"])}</td>
+            <td>${escapeHtml(p["Overall:1"])}</td>
+            <td>${escapeHtml(p["Points:2"])}</td>
+            <td><button type="button" class="btn btn-small" data-edit-idx="${idx}">Edit</button></td>
+          </tr>
+        `);
+      });
+
+      el.rosterTableBody.innerHTML = rows.length
+        ? rows.join("")
+        : '<tr><td colspan="10" class="empty-row">No matching players found.</td></tr>';
+    }
+
+    function updateNameBudgetBadge(player, lastVal, firstVal) {
+      const usedBytes =
+        String(lastVal ?? "").length + 1 + String(firstVal ?? "").length + 1;
+      const maxBytes = player._maxNameBytes;
+      if (typeof maxBytes === "number" && maxBytes > 0) {
+        el.nameBudgetBadge.textContent = `Name Bytes: ${usedBytes} / ${maxBytes} max`;
+        el.nameBudgetBadge.classList.toggle("badge-warn", usedBytes > maxBytes);
+      } else {
+        el.nameBudgetBadge.textContent = `Name Bytes: ${usedBytes} (CSV-only mode)`;
+        el.nameBudgetBadge.classList.remove("badge-warn");
+      }
+    }
+
+    function selectPlayer(idx) {
+      if (idx < 0 || idx >= state.players.length) {
+        state.selectedIndex = -1;
+        el.playerForm.classList.add("hidden");
+        return;
+      }
+      state.selectedIndex = idx;
+      const p = state.players[idx];
+      el.playerForm.classList.remove("hidden");
+      el.playerSelect.value = String(idx);
+      el.editingTitle.textContent = `Editing Seq ${p["Sequence:2"]}: ${p["FirstName:ascii"]} ${p["LastName:ascii"]}`;
+
+      for (const field of PLAYER_SCHEMA) {
+        const inp = document.getElementById(`field_${field.key}`);
+        if (inp) {
+          inp.value = p[field.key] ?? "";
+        }
+      }
+
+      updateNameBudgetBadge(p, p["LastName:ascii"], p["FirstName:ascii"]);
+      renderRosterTable(el.searchInput.value);
+    }
+
+    function downloadBlob(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+
+    function populateTeamSelect() {
+      el.teamSelect.innerHTML = '<option value="">-- Select Team (1–35) --</option>';
+      state.teams.forEach((t, idx) => {
+        const opt = document.createElement("option");
+        opt.value = String(idx);
+        opt.textContent = t.label;
+        if (idx === state.selectedTeamIndex) opt.selected = true;
+        el.teamSelect.appendChild(opt);
+      });
+    }
+
+    function selectTeam(idx) {
+      if (idx < 0 || idx >= state.teams.length) {
+        state.selectedTeamIndex = -1;
+        el.teamForm.classList.add("hidden");
+        return;
+      }
+      state.selectedTeamIndex = idx;
+      const t = state.teams[idx];
+      el.teamForm.classList.remove("hidden");
+      el.teamSelect.value = String(idx);
+      el.editingTeamTitle.textContent = t.label;
+      el.teamOffsetBadge.textContent = `Block: 0x${t.blockOffset.toString(16)}`;
+
+      el.teamFieldsGrid.innerHTML = "";
+      for (const fieldName of TEAM_FIELDS) {
+        const meta = t.fieldMeta[fieldName];
+        const val = t.fields[fieldName] ?? "";
+        const usedBytes = String(val).length + 1;
+        const sharedNote = meta.sharedWith.length ? ` (shares ptr w/ ${meta.sharedWith.join(", ")})` : "";
+        const box = document.createElement("div");
+        box.className = "group-box";
+        box.innerHTML = `
+          <legend>${escapeHtml(fieldName)}</legend>
+          <label style="grid-column: 1 / -1;">
+            Text @ 0x${meta.address.toString(16)} (max ${meta.maxBytes}B incl. \\0${escapeHtml(sharedNote)})
+            <input type="text" id="team_field_${escapeHtml(fieldName)}" value="${escapeHtml(val)}" />
+          </label>
+          <small class="file-meta" id="team_budget_${escapeHtml(fieldName)}" style="grid-column: 1 / -1;">Bytes used: ${usedBytes} / ${meta.maxBytes}</small>
+        `;
+        el.teamFieldsGrid.appendChild(box);
+
+        const inp = box.querySelector("input");
+        const budgetEl = box.querySelector("small");
+        inp.addEventListener("input", () => {
+          const bUsed = inp.value.length + 1;
+          budgetEl.textContent = `Bytes used: ${bUsed} / ${meta.maxBytes}`;
+          budgetEl.style.color = bUsed > meta.maxBytes ? "#fecaca" : "";
+        });
+      }
+    }
+
+
+    function getPlayerLabelBySeq(seqVal) {
+      if (Number(seqVal) === ROSTER_SEQ_SENTINEL) return "Empty / Sentinel (0x01FF / 511)";
+      const p = state.players.find((pl) => Number(pl["Sequence:2"]) === Number(seqVal));
+      if (!p) return `Seq ${seqVal}`;
+      return `Seq ${seqVal}: ${p["FirstName:ascii"]} ${p["LastName:ascii"]}`;
+    }
+
+    function populateSeqBlockSelect() {
+      el.seqBlockSelect.innerHTML = '<option value="">-- Select Sequence Block --</option>';
+      state.seqBlocks.forEach((b, idx) => {
+        const opt = document.createElement("option");
+        opt.value = String(idx);
+        opt.textContent = b.label;
+        if (idx === state.selectedSeqBlockIndex) opt.selected = true;
+        el.seqBlockSelect.appendChild(opt);
+      });
+    }
+
+    function selectSeqBlock(idx) {
+      if (idx < 0 || idx >= state.seqBlocks.length) {
+        state.selectedSeqBlockIndex = -1;
+        el.seqBlockForm.classList.add("hidden");
+        return;
+      }
+      state.selectedSeqBlockIndex = idx;
+      const b = state.seqBlocks[idx];
+      el.seqBlockForm.classList.remove("hidden");
+      el.seqBlockSelect.value = String(idx);
+      el.editingSeqBlockTitle.textContent = b.label;
+      el.seqBlockMetaBadge.textContent = `Slots: ${b.entries.length} (0x${b.startOffset.toString(16)}–0x${b.endOffset.toString(16)})`;
+
+      el.seqSlotsGrid.innerHTML = "";
+      b.entries.forEach((entry, sIdx) => {
+        const box = document.createElement("div");
+        box.className = "group-box";
+        box.innerHTML = `
+          <legend>Slot #${sIdx + 1} @ 0x${entry.offset.toString(16)}</legend>
+          <label style="grid-column: 1 / -1;">
+            Sequence ID (0–469 or 511)
+            <input type="number" min="0" max="511" id="seq_slot_${sIdx}" value="${entry.value}" />
+          </label>
+          <small class="file-meta" id="seq_slot_desc_${sIdx}" style="grid-column: 1 / -1;">${escapeHtml(getPlayerLabelBySeq(entry.value))}</small>
+        `;
+        el.seqSlotsGrid.appendChild(box);
+
+        const inp = box.querySelector("input");
+        const desc = box.querySelector("small");
+        inp.addEventListener("input", () => {
+          desc.textContent = getPlayerLabelBySeq(inp.value);
+        });
+      });
+    }
+
+    el.romFileInput.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const buf = await file.arrayBuffer();
+        state.romBytes = new Uint8Array(buf);
+        state.romName = file.name;
+        el.romFileName.textContent = `${file.name} (${state.romBytes.length.toLocaleString()} bytes)`;
+        state.players = parseRosterFromRom(state.romBytes);
+        state.teams = parseTeamsFromRom(state.romBytes);
+        state.seqBlocks = parseRosterSequenceBlocks(state.romBytes);
+        el.teamSelect.disabled = false;
+        el.seqBlockSelect.disabled = false;
+        populateSeqBlockSelect();
+        if (state.seqBlocks.length > 0) selectSeqBlock(0);
+        populateTeamSelect();
+        if (state.teams.length > 0) selectTeam(0);
+        state.selectedIndex = state.players.length > 0 ? 0 : -1;
+        populatePlayerSelect(el.searchInput.value);
+        renderRosterTable(el.searchInput.value);
+        if (state.selectedIndex >= 0) selectPlayer(state.selectedIndex);
+        updateStatusBar();
+        showMessage("ok", `Loaded ${file.name} and parsed ${state.players.length} players from ROM.`);
+      } catch (err) {
+        showMessage("error", `Failed to parse ROM: ${err.message}`);
+      }
+    });
+
+    el.csvFileInput.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const imported = parseRosterFromCsv(text);
+        if (state.players.length > 0) {
+          const maxMap = new Map(state.players.map((p) => [Number(p["Sequence:2"]), p._maxNameBytes]));
+          imported.forEach((p) => {
+            if (maxMap.has(Number(p["Sequence:2"]))) {
+              p._maxNameBytes = maxMap.get(Number(p["Sequence:2"]));
             }
+          });
         }
+        state.players = imported;
+        el.csvFileName.textContent = `${file.name} (${state.players.length} rows)`;
+        state.selectedIndex = state.players.length > 0 ? 0 : -1;
+        populatePlayerSelect(el.searchInput.value);
+        renderRosterTable(el.searchInput.value);
+        if (state.selectedIndex >= 0) selectPlayer(state.selectedIndex);
+        updateStatusBar();
+        showMessage("ok", `Loaded ${file.name} (${state.players.length} players).`);
+      } catch (err) {
+        showMessage("error", `Failed to parse CSV: ${err.message}`);
+      }
+    });
 
-        playerSearch.addEventListener('input', (e) => renderSidebar(e.target.value));
+    el.exportCsvBtn.addEventListener("click", () => {
+      const csvStr = exportRosterToCsv(state.players);
+      downloadBlob(csvStr, "nba_live_96_roster.csv", "text/csv;charset=utf-8;");
+      showMessage("ok", "Exported nba_live_96_roster.csv.");
+    });
 
-        function selectPlayer(idx) {
-            selectedIndex = idx;
-            renderSidebar(playerSearch.value);
-            const row = csvData[idx];
-            activePlayerTitle.textContent = `#${row['JerseyNumber:1'] || ''} ${row['FirstName:ascii'] || ''} ${row['LastName:ascii'] || ''}`.trim();
-            buildPlayerForm(row);
+    el.exportXlsBtn.addEventListener("click", () => {
+      const xlsStr = exportRosterToXls(state.players);
+      downloadBlob(xlsStr, "nba_live_96_roster.xls", "application/vnd.ms-excel;charset=utf-8;");
+      showMessage("ok", "Exported nba_live_96_roster.xls.");
+    });
+
+    el.generateRomBtn.addEventListener("click", () => {
+      if (!state.romBytes) {
+        showMessage("error", "Please upload a base .bin ROM first.");
+        return;
+      }
+      const teamResult = applyTeamsToRom(state.romBytes, state.teams, { strictStringLength: true });
+      if (!teamResult.ok) {
+        showMessage("error", teamResult.errors);
+        return;
+      }
+      const seqResult = applyRosterSequenceBlocksToRom(teamResult.rom, state.seqBlocks);
+      if (!seqResult.ok) {
+        showMessage("error", seqResult.errors);
+        return;
+      }
+      const result = applyRosterCsvToRom(seqResult.rom, state.players, { strictNameLength: true });
+      if (!result.ok) {
+        showMessage("error", result.errors);
+        return;
+      }
+      const outName = state.romName
+        ? state.romName.replace(/(\.[^.]+)?$/, "_edited.bin")
+        : "NBA_Live_96_edited.bin";
+      downloadBlob(result.rom, outName, "application/octet-stream");
+      const msg = [
+        `Generated ${outName} with updated Genesis checksum 0x${result.checksum.toString(16).padStart(4, "0")}.`,
+        ...result.warnings
+      ];
+      showMessage(result.warnings.length ? "warn" : "ok", msg);
+    });
+
+    el.searchInput.addEventListener("input", () => {
+      const q = el.searchInput.value;
+      populatePlayerSelect(q);
+      renderRosterTable(q);
+    });
+
+    el.playerSelect.addEventListener("change", () => {
+      const idx = parseInt(el.playerSelect.value, 10);
+      if (!Number.isNaN(idx)) selectPlayer(idx);
+    });
+
+    el.rosterTableBody.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-edit-idx]");
+      if (!btn) return;
+      const idx = parseInt(btn.getAttribute("data-edit-idx"), 10);
+      if (!Number.isNaN(idx)) {
+        selectPlayer(idx);
+        el.playerForm.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    });
+
+    el.prevPlayerBtn.addEventListener("click", () => {
+      if (state.selectedIndex > 0) selectPlayer(state.selectedIndex - 1);
+    });
+
+    el.nextPlayerBtn.addEventListener("click", () => {
+      if (state.selectedIndex < state.players.length - 1) selectPlayer(state.selectedIndex + 1);
+    });
+
+    document.getElementById("field_LastName:ascii").addEventListener("input", () => {
+      if (state.selectedIndex >= 0) {
+        updateNameBudgetBadge(
+          state.players[state.selectedIndex],
+          document.getElementById("field_LastName:ascii").value,
+          document.getElementById("field_FirstName:ascii").value
+        );
+      }
+    });
+
+    document.getElementById("field_FirstName:ascii").addEventListener("input", () => {
+      if (state.selectedIndex >= 0) {
+        updateNameBudgetBadge(
+          state.players[state.selectedIndex],
+          document.getElementById("field_LastName:ascii").value,
+          document.getElementById("field_FirstName:ascii").value
+        );
+      }
+    });
+
+    el.playerForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (state.selectedIndex < 0) return;
+      const p = state.players[state.selectedIndex];
+
+      for (const field of PLAYER_SCHEMA) {
+        const inp = document.getElementById(`field_${field.key}`);
+        if (!inp) continue;
+        if (field.type === "ascii") {
+          p[field.key] = inp.value;
+        } else {
+          const n = parseInt(inp.value, 10);
+          p[field.key] = Number.isNaN(n) ? 0 : n;
         }
+      }
 
-        function selectTeam(idx) {
-            selectedTeamIndex = idx;
-            renderSidebar();
-            const team = teamsData[idx];
-            activeTeamTitle.textContent = `${team.city} ${team.name1} (Team Data)`;
-            teamForm.elements['name1'].value = team.name1;
-            teamForm.elements['name2'].value = team.name2;
-            teamForm.elements['city'].value = team.city;
-            teamForm.elements['abbr'].value = team.abbr;
-            teamForm.elements['stadium'].value = team.stadium;
+      populatePlayerSelect(el.searchInput.value);
+      renderRosterTable(el.searchInput.value);
+      selectPlayer(state.selectedIndex);
+      showMessage("ok", `Applied changes in memory for Seq ${p["Sequence:2"]} (${p["FirstName:ascii"]} ${p["LastName:ascii"]}).`);
+    });
+
+
+    el.teamSelect.addEventListener("change", () => {
+      const idx = parseInt(el.teamSelect.value, 10);
+      if (!Number.isNaN(idx)) selectTeam(idx);
+    });
+
+    el.prevTeamBtn.addEventListener("click", () => {
+      if (state.selectedTeamIndex > 0) selectTeam(state.selectedTeamIndex - 1);
+    });
+
+    el.nextTeamBtn.addEventListener("click", () => {
+      if (state.selectedTeamIndex < state.teams.length - 1) selectTeam(state.selectedTeamIndex + 1);
+    });
+
+    el.teamForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (state.selectedTeamIndex < 0) return;
+      const t = state.teams[state.selectedTeamIndex];
+      for (const fieldName of TEAM_FIELDS) {
+        const inp = document.getElementById(`team_field_${fieldName}`);
+        if (inp) {
+          t.fields[fieldName] = inp.value;
         }
+      }
+      t.label = `#${t.index + 1} ${t.fields.City} ${t.fields.Name1}`.trim();
+      populateTeamSelect();
+      selectTeam(state.selectedTeamIndex);
+      showMessage("ok", `Applied team string changes in memory for ${t.label}.`);
+    });
 
-        function buildPlayerForm(row) {
-            const generalTab = document.getElementById('tab-general');
-            const abilitiesTab = document.getElementById('tab-abilities');
-            const statsTab = document.getElementById('tab-stats');
-            const unknownTab = document.getElementById('tab-unknown');
 
-            generalTab.innerHTML = '';
-            abilitiesTab.innerHTML = '';
-            statsTab.innerHTML = '';
-            unknownTab.innerHTML = '';
+    el.seqBlockSelect.addEventListener("change", () => {
+      const idx = parseInt(el.seqBlockSelect.value, 10);
+      if (!Number.isNaN(idx)) selectSeqBlock(idx);
+    });
 
-            csvHeaders.forEach(header => {
-                const val = row[header] !== undefined ? row[header] : '';
-                const labelName = getDisplayName(header);
-                const wrapper = document.createElement('div');
-                wrapper.className = 'flex flex-col gap-1';
-                wrapper.innerHTML = `<label class="text-xs font-semibold text-slate-400">${labelName} <span class="text-[10px] text-slate-600">(${header})</span></label><input type="text" name="${header}" value="${val}" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-100 focus:outline-none focus:border-amber-500">`;
+    el.prevSeqBlockBtn.addEventListener("click", () => {
+      if (state.selectedSeqBlockIndex > 0) selectSeqBlock(state.selectedSeqBlockIndex - 1);
+    });
 
-                if (header.includes('Name') || header.includes('Number') || header.includes('Position') || header.includes('School') || header.includes('Height') || header.includes('Weight') || header.includes('SkinTone') || header.includes('Overall') || header.includes('Sequence')) {
-                    generalTab.appendChild(wrapper);
-                } else if (header.includes(':1') && !header.includes('?:')) {
-                    abilitiesTab.appendChild(wrapper);
-                } else if (header.includes(':2') || header.includes('Games') || header.includes('Starts') || header.includes('Minutes') || header.includes('Points') || header.includes('Fouls')) {
-                    statsTab.appendChild(wrapper);
-                } else {
-                    unknownTab.appendChild(wrapper);
-                }
-            });
+    el.nextSeqBlockBtn.addEventListener("click", () => {
+      if (state.selectedSeqBlockIndex < state.seqBlocks.length - 1) selectSeqBlock(state.selectedSeqBlockIndex + 1);
+    });
+
+    el.seqBlockForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (state.selectedSeqBlockIndex < 0) return;
+      const b = state.seqBlocks[state.selectedSeqBlockIndex];
+      b.entries.forEach((entry, sIdx) => {
+        const inp = document.getElementById(`seq_slot_${sIdx}`);
+        if (inp) {
+          const val = parseInt(inp.value, 10);
+          entry.value = Number.isNaN(val) ? ROSTER_SEQ_SENTINEL : val;
+          entry.isSentinel = entry.value === ROSTER_SEQ_SENTINEL;
         }
+      });
+      selectSeqBlock(state.selectedSeqBlockIndex);
+      showMessage("ok", `Applied roster sequence slot changes in memory for ${b.label}.`);
+    });
 
-        savePlayerBtn.addEventListener('click', () => {
-            if (selectedIndex === null) return;
-            const formData = new FormData(playerForm);
-            const row = csvData[selectedIndex];
-            for (let [key, value] of formData.entries()) row[key] = value;
-            alert('Player attributes updated in memory!');
-            renderSidebar(playerSearch.value);
-        });
-
-        saveTeamBtn.addEventListener('click', () => {
-            const team = teamsData[selectedTeamIndex];
-            team.name1 = teamForm.elements['name1'].value;
-            team.name2 = teamForm.elements['name2'].value;
-            team.city = teamForm.elements['city'].value;
-            team.abbr = teamForm.elements['abbr'].value;
-            team.stadium = teamForm.elements['stadium'].value;
-            alert('Team data updated in memory!');
-            renderSidebar();
-        });
-
-        // Export CSV (Works whether data came from CSV upload or .bin ROM extraction)
-        exportCsvBtn.addEventListener('click', () => {
-            if (csvData.length === 0) return;
-            const csv = Papa.unparse(csvData);
-            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = 'NBALIVE96OGROS_Extracted.csv';
-            a.click();
-            URL.revokeObjectURL(url);
-            alert('CSV file successfully exported from ROM!');
-        });
-
-        // Export Patched .bin ROM
-        exportBinBtn.addEventListener('click', () => {
-            if (!loadedBinBuffer) {
-                alert('Please load a base .bin ROM file first.');
-                return;
-            }
-            const patchedBuffer = new Uint8Array(loadedBinBuffer);
-            const blob = new Blob([patchedBuffer], { type: 'application/octet-stream' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = 'NBA_Live_96_Patched.bin';
-            a.click();
-            URL.revokeObjectURL(url);
-            alert('Patched .bin ROM exported successfully!');
-        });
-
-        toggleCategoriesBtn.addEventListener('click', () => {
-            renderCategoryList();
-            categoryModal.classList.remove('hidden');
-        });
-
-        closeModalBtn.addEventListener('click', () => categoryModal.classList.add('hidden'));
-
-        function renderCategoryList() {
-            categoryListContainer.innerHTML = '';
-            const headersToRender = csvHeaders.length > 0 ? csvHeaders : Object.keys(customLabels);
-            headersToRender.forEach(header => {
-                const currentLabel = customLabels[header] || '';
-                const div = document.createElement('div');
-                div.className = 'flex items-center justify-between gap-4 bg-slate-900/60 p-2.5 rounded-lg border border-slate-700/50';
-                div.innerHTML = `<div class="text-xs text-slate-400 font-mono flex-1">${header}</div><input type="text" data-header="${header}" value="${currentLabel}" placeholder="Friendly label..." class="cat-input bg-slate-800 border border-slate-700 rounded px-2.5 py-1 text-sm text-slate-200 focus:outline-none focus:border-amber-500 w-1/2">`;
-                categoryListContainer.appendChild(div);
-            });
-        }
-
-        saveCategoriesBtn.addEventListener('click', () => {
-            document.querySelectorAll('.cat-input').forEach(input => {
-                const header = input.dataset.header;
-                const val = input.value.trim();
-                if (val) customLabels[header] = val;
-                else delete customLabels[header];
-            });
-            categoryModal.classList.add('hidden');
-            if (selectedIndex !== null) buildPlayerForm(csvData[selectedIndex]);
-            alert('Category labels successfully updated!');
-        });
-
-        resetCategoriesBtn.addEventListener('click', () => {
-            customLabels = {};
-            renderCategoryList();
-        });
-    </script>
+    buildUnknownInputs();
+    updateStatusBar();
+  </script>
 </body>
 </html>
