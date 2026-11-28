@@ -22,9 +22,35 @@
   </header>
 
   <main class="container">
+    <!-- Quick Standalone Tool: Extract CSV directly from a .bin ROM -->
+    <section class="card" id="quickExtractSection">
+      <h2>Quick Extract: <code>.bin</code> ROM &rarr; Roster <code>.csv</code></h2>
+      <p class="hint">
+        Select any Sega Genesis NBA Live '96 <code>.bin</code> ROM to extract its 470-player roster directly into a downloadable <code>.csv</code> file (runs locally in your browser without disturbing the main editor below).
+      </p>
+      <div class="controls-grid">
+        <div class="control-box">
+          <label for="extractRomInput" class="file-label">Select Source ROM (<code>.bin</code>) to Extract CSV</label>
+          <input type="file" id="extractRomInput" accept=".bin,.md,.gen" />
+          <small id="extractRomMeta" class="file-meta">No ROM selected for extraction</small>
+        </div>
+
+        <div class="control-box" style="justify-content: center;">
+          <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; cursor: pointer;">
+            <input type="checkbox" id="autoDownloadCsvChk" checked />
+            Auto-download <code>.csv</code> immediately on file pick
+          </label>
+          <div class="action-row" style="margin-top: 0.4rem;">
+            <button type="button" id="extractDownloadCsvBtn" class="btn btn-primary" disabled>Download Extracted .CSV</button>
+          </div>
+        </div>
+      </div>
+      <div id="extractMessageArea" class="messages" aria-live="polite"></div>
+    </section>
+
     <!-- Step 1: Upload ROM / CSV -->
     <section class="card">
-      <h2>1. Load Files (Local Browser Only)</h2>
+      <h2>1. Load Files into Editor (Local Browser Only)</h2>
       <p class="hint">All parsing, editing, and ROM building run locally in your browser. Always keep an unmodified backup of your original <code>.bin</code> ROM.</p>
       <div class="controls-grid">
         <div class="control-box">
@@ -329,10 +355,17 @@
       teams: [],
       selectedTeamIndex: -1,
       seqBlocks: [],
-      selectedSeqBlockIndex: -1
+      selectedSeqBlockIndex: -1,
+      extractedCsvText: "",
+      extractedCsvFilename: ""
     };
 
     const el = {
+      extractRomInput: document.getElementById("extractRomInput"),
+      extractRomMeta: document.getElementById("extractRomMeta"),
+      autoDownloadCsvChk: document.getElementById("autoDownloadCsvChk"),
+      extractDownloadCsvBtn: document.getElementById("extractDownloadCsvBtn"),
+      extractMessageArea: document.getElementById("extractMessageArea"),
       romFileInput: document.getElementById("romFileInput"),
       csvFileInput: document.getElementById("csvFileInput"),
       romFileName: document.getElementById("romFileName"),
@@ -431,9 +464,9 @@
       }
     }
 
-    function showMessage(type, lines) {
+    function showMessage(type, lines, targetEl = el.messagesArea) {
       const list = Array.isArray(lines) ? lines : [lines];
-      el.messagesArea.innerHTML = `<div class="msg msg-${type}"><ul>${list
+      targetEl.innerHTML = `<div class="msg msg-${type}"><ul>${list
         .map((line) => `<li>${escapeHtml(line)}</li>`)
         .join("")}</ul></div>`;
     }
@@ -574,6 +607,39 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
+    el.extractRomInput.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const buf = await file.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        const extractedPlayers = parseRosterFromRom(bytes);
+        const csvText = exportRosterToCsv(extractedPlayers);
+        const baseName = file.name.replace(/\.[^.]+$/, "");
+        const csvName = `${baseName}_roster.csv`;
+
+        state.extractedCsvText = csvText;
+        state.extractedCsvFilename = csvName;
+        el.extractRomMeta.textContent = `${file.name} (${bytes.length.toLocaleString()} bytes) → ${extractedPlayers.length} players ready`;
+        el.extractDownloadCsvBtn.disabled = false;
+
+        if (el.autoDownloadCsvChk.checked) {
+          downloadBlob(csvText, csvName, "text/csv;charset=utf-8;");
+          showMessage("ok", `Extracted ${extractedPlayers.length} players from ${file.name} and downloaded ${csvName}.`, el.extractMessageArea);
+        } else {
+          showMessage("ok", `Extracted ${extractedPlayers.length} players from ${file.name}. Click "Download Extracted .CSV" to save ${csvName}.`, el.extractMessageArea);
+        }
+      } catch (err) {
+        el.extractDownloadCsvBtn.disabled = true;
+        showMessage("error", `Failed to extract CSV from ROM: ${err.message}`, el.extractMessageArea);
+      }
+    });
+
+    el.extractDownloadCsvBtn.addEventListener("click", () => {
+      if (!state.extractedCsvText) return;
+      downloadBlob(state.extractedCsvText, state.extractedCsvFilename || "nba_live_96_roster.csv", "text/csv;charset=utf-8;");
+      showMessage("ok", `Downloaded ${state.extractedCsvFilename || "nba_live_96_roster.csv"}.`, el.extractMessageArea);
+    });
 
     function populateTeamSelect() {
       el.teamSelect.innerHTML = '<option value="">-- Select Team (1–35) --</option>';
@@ -626,7 +692,6 @@
         });
       }
     }
-
 
     function getPlayerLabelBySeq(seqVal) {
       if (Number(seqVal) === ROSTER_SEQ_SENTINEL) return "Empty / Sentinel (0x01FF / 511)";
@@ -850,7 +915,6 @@
       showMessage("ok", `Applied changes in memory for Seq ${p["Sequence:2"]} (${p["FirstName:ascii"]} ${p["LastName:ascii"]}).`);
     });
 
-
     el.teamSelect.addEventListener("change", () => {
       const idx = parseInt(el.teamSelect.value, 10);
       if (!Number.isNaN(idx)) selectTeam(idx);
@@ -879,7 +943,6 @@
       selectTeam(state.selectedTeamIndex);
       showMessage("ok", `Applied team string changes in memory for ${t.label}.`);
     });
-
 
     el.seqBlockSelect.addEventListener("change", () => {
       const idx = parseInt(el.seqBlockSelect.value, 10);
