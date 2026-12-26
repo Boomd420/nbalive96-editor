@@ -1,7 +1,7 @@
 
 /**
  * NBA Live '96 Genesis editor core.
- * ROM layout values are based on the supplied 2 MB ROM and original editor data.
+ * Supports original NBA Live '96 and HWC ROM layouts.
  * All ROM operations are performed locally in the browser.
  */
 
@@ -55,6 +55,10 @@ export const TEAM_BLOCK_OFFSETS = [
 export const TEAM_FIELDS = ["Name1","City","Stadium","Location","Name2"];
 export const TEAM_BYTE_COUNT = 11;
 export const TEAM_BYTE_RELATIVE_OFFSET = 26;
+
+const HWC_TEAM_START = 0x09BCEC;
+const HWC_TEAM_STRIDE = 0xB6;
+const HWC_TEAM_MAX_COUNT = 14;
 
 function assertRange(buf, offset, length, what="ROM data") {
   if (!Number.isInteger(offset) || !Number.isInteger(length) ||
@@ -389,28 +393,101 @@ function printableTeamByte(b) {
   return (b>=0x20&&b<=0x7e)||b===0||b===0xff;
 }
 
-export function parseTeamsFromRom(romBytes) {
-  validateGenesisRom(romBytes);
-  const teams=[];
+/*
+ * Validate a possible team pointer block.
+ * HWC uses five big-endian 32-bit pointers followed by team metadata.
+ */
+function isValidTeamPointerBlock(romBytes, blockOffset) {
+  try {
+    assertRange(romBytes,blockOffset,TEAM_BYTE_RELATIVE_OFFSET+TEAM_BYTE_COUNT);
 
-  TEAM_BLOCK_OFFSETS.forEach((blockOffset,index)=>{
-    assertRange(romBytes,blockOffset,20,`Team ${index+1} pointer block`);
-    const pointers=Array.from({length:5},(_,i)=>readU32(romBytes,blockOffset+i*4));
+    const pointers=Array.from(
+      {length:5},
+      (_,i)=>readU32(romBytes,blockOffset+i*4)
+    );
 
     for(const ptr of pointers) {
-      if(ptr>=romBytes.length) throw new Error(`Team ${index+1} contains an invalid string pointer 0x${ptr.toString(16)}.`);
+      if(ptr<0x200 || ptr>=romBytes.length) return false;
+
+      const parsed=readCString(romBytes,ptr);
+      if(!parsed.value.length || parsed.value.length>80) return false;
+
+      for(let i=0;i<parsed.value.length;i++) {
+        const c=parsed.value.charCodeAt(i);
+        if(c<0x20 || c>0x7e) return false;
+      }
     }
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/*
+ * Detect HWC's consecutive team layout.
+ * The supplied HWC POC ROM has 14 records beginning at 0x09BCEC,
+ * with a stride of 0xB6 bytes.
+ *
+ * If that layout is not present, validate and use the original
+ * NBA Live '96 team offsets.
+ */
+function detectTeamBlockOffsets(romBytes) {
+  const hwcOffsets=[];
+
+  for(let i=0;i<HWC_TEAM_MAX_COUNT;i++) {
+    const offset=HWC_TEAM_START+i*HWC_TEAM_STRIDE;
+
+    if(!isValidTeamPointerBlock(romBytes,offset)) break;
+
+    hwcOffsets.push(offset);
+  }
+
+  if(hwcOffsets.length===HWC_TEAM_MAX_COUNT) {
+    return hwcOffsets;
+  }
+
+  const originalValid=TEAM_BLOCK_OFFSETS.every(
+    offset=>isValidTeamPointerBlock(romBytes,offset)
+  );
+
+  if(originalValid) return TEAM_BLOCK_OFFSETS;
+
+  if(hwcOffsets.length>0) {
+    return hwcOffsets;
+  }
+
+  throw new Error(
+    "Could not identify a supported NBA Live '96 team-data layout. " +
+    "The ROM may use a different team-pointer format."
+  );
+}
+
+export function parseTeamsFromRom(romBytes) {
+  validateGenesisRom(romBytes);
+
+  const teams=[];
+  const blockOffsets=detectTeamBlockOffsets(romBytes);
+
+  blockOffsets.forEach((blockOffset,index)=>{
+    const pointers=Array.from(
+      {length:5},
+      (_,i)=>readU32(romBytes,blockOffset+i*4)
+    );
 
     const unique=[...new Set(pointers)].sort((a,b)=>a-b);
     const start=unique[0];
     let end=start;
 
-    while(end<romBytes.length&&printableTeamByte(romBytes[end])) end++;
+    while(end<romBytes.length && printableTeamByte(romBytes[end])) {
+      end++;
+    }
 
     const fields={},fieldMeta={};
 
     TEAM_FIELDS.forEach((name,i)=>{
-      const addr=pointers[i],parsed=readCString(romBytes,addr);
+      const addr=pointers[i];
+      const parsed=readCString(romBytes,addr);
       const next=unique.find(x=>x>addr);
       const maxBytes=Math.max(1,(next??end)-addr);
 
@@ -419,13 +496,24 @@ export function parseTeamsFromRom(romBytes) {
         address:addr,
         currentBytes:parsed.value.length+1,
         maxBytes,
-        sharedWith:TEAM_FIELDS.filter((_,j)=>j!==i&&pointers[j]===addr)
+        sharedWith:TEAM_FIELDS.filter(
+          (_,j)=>j!==i&&pointers[j]===addr
+        )
       };
     });
 
     const byteStart=blockOffset+TEAM_BYTE_RELATIVE_OFFSET;
-    assertRange(romBytes,byteStart,TEAM_BYTE_COUNT,`Team ${index+1} metadata bytes`);
-    const bytes=Array.from(romBytes.subarray(byteStart,byteStart+TEAM_BYTE_COUNT));
+
+    assertRange(
+      romBytes,
+      byteStart,
+      TEAM_BYTE_COUNT,
+      `Team ${index+1} metadata bytes`
+    );
+
+    const bytes=Array.from(
+      romBytes.subarray(byteStart,byteStart+TEAM_BYTE_COUNT)
+    );
 
     teams.push({
       index,
@@ -488,14 +576,18 @@ export function applyTeamsToRom(baseRomBytes,teams,options={}) {
     }
 
     if(Array.isArray(team.bytes)) {
-      if(team.bytes.length!==TEAM_BYTE_COUNT) errors.push(`${team.label}: expected ${TEAM_BYTE_COUNT} raw team bytes.`);
-      else {
+      if(team.bytes.length!==TEAM_BYTE_COUNT) {
+        errors.push(`${team.label}: expected ${TEAM_BYTE_COUNT} raw team bytes.`);
+      } else {
         const start=team.blockOffset+TEAM_BYTE_RELATIVE_OFFSET;
 
         for(let i=0;i<TEAM_BYTE_COUNT;i++) {
           const v=Number(team.bytes[i]);
-          if(!Number.isInteger(v)||v<0||v>255) errors.push(`${team.label}: team byte ${i} must be 0–255.`);
-          else copy[start+i]=v;
+          if(!Number.isInteger(v)||v<0||v>255) {
+            errors.push(`${team.label}: team byte ${i} must be 0–255.`);
+          } else {
+            copy[start+i]=v;
+          }
         }
       }
     }
@@ -508,9 +600,8 @@ export function applyTeamsToRom(baseRomBytes,teams,options={}) {
 }
 
 /*
- * FIX: The previous parser treated every non-sentinel value above 469
- * as a fatal error. Some ROMs have padding or unrelated data after the
- * actual sequence runs. Stop parsing at the first non-roster value.
+ * Stop parsing at the first non-roster value.
+ * Some ROMs contain padding or unrelated data after sequence runs.
  */
 export function parseRosterSequenceBlocks(
   romBytes,
@@ -571,7 +662,10 @@ export function applyRosterSequenceBlocksToRom(baseRomBytes,blocks) {
         continue;
       }
 
-      if(v<PLAYER_COUNT&&seen.has(v)) warnings.push(`${block.label}: player ID ${v} appears more than once.`);
+      if(v<PLAYER_COUNT&&seen.has(v)) {
+        warnings.push(`${block.label}: player ID ${v} appears more than once.`);
+      }
+
       if(v<PLAYER_COUNT) seen.add(v);
 
       if(!Number.isInteger(entry.offset)||entry.offset<ROSTER_SEQ_START_OFFSET||entry.offset+1>=ROSTER_SEQ_MAX_OFFSET) {
