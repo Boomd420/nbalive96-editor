@@ -1,948 +1,470 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NBA Live '96 (Genesis) Roster &amp; ROM Editor</title>
-  <link rel="stylesheet" href="styles.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>NBA Live '96 Genesis Roster Editor</title>
+  <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <header class="app-header">
-    <div class="header-inner">
-      <div>
-        <h1>NBA Live '96 Roster &amp; ROM Editor</h1>
-        <p class="subtitle">Sega Genesis (<code>0x09AE82</code> Pointer Table &bull; 470 Players &bull; <code>0x018E</code> Checksum)</p>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">96</div>
+    <div><h1>NBA Live '96 <span>Genesis Editor</span></h1><p>Roster · player · team · ROM tools</p></div>
+  </div>
+  <div class="status">
+    <span id="romStatus" class="status-pill">ROM not loaded</span>
+    <span id="rosterStatus" class="status-pill">0 / 470 players</span>
+    <span id="checksumStatus" class="status-pill">Checksum —</span>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="panel" id="filePanel">
+    <div class="section-title"><div><p class="eyebrow">01 / FILE WORKFLOW</p><h2>Load, extract, import and rebuild</h2></div><span class="tag">Runs locally in your browser</span></div>
+    <div class="file-grid">
+      <div class="file-card">
+        <h3>Load source ROM</h3>
+        <p>Load the original NBA Live '96 Genesis <code>.bin</code>. This is the base image used when building the new ROM.</p>
+        <label class="file-button" for="romInput">Choose ROM (.bin)</label><input id="romInput" type="file" accept=".bin,.gen,application/octet-stream">
+        <div id="romFileName" class="file-meta">No ROM selected</div>
       </div>
-      <div class="status-pills" id="statusPills">
-        <span class="pill" id="romStatus">ROM: Not Loaded</span>
-        <span class="pill" id="rosterStatus">Roster: 0 Players</span>
-        <span class="pill" id="checksumStatus">Checksum: --</span>
+      <div class="file-card">
+        <h3>Quick extract roster</h3>
+        <p>Extract all 470 player records from any supported ROM and download a CSV without changing the loaded project.</p>
+        <label class="file-button secondary" for="extractInput">Choose ROM to extract</label><input id="extractInput" type="file" accept=".bin,.gen,application/octet-stream">
+        <div id="extractFileName" class="file-meta">No extraction ROM selected</div>
+        <button id="extractBtn" class="btn" disabled>Download extracted CSV</button>
+      </div>
+      <div class="file-card">
+        <h3>Import roster CSV</h3>
+        <p>Import the 470-player CSV exported by this editor. Recognized column names can be in any order.</p>
+        <label class="file-button secondary" for="csvInput">Choose roster CSV</label><input id="csvInput" type="file" accept=".csv,text/csv">
+        <div id="csvFileName" class="file-meta">No CSV selected</div>
       </div>
     </div>
-  </header>
+    <div class="toolbar">
+      <button id="exportCsvBtn" class="btn secondary" disabled>Export roster CSV</button>
+      <button id="exportXlsBtn" class="btn secondary" disabled>Export Excel XML (.xls)</button>
+      <button id="exportPlayerBtn" class="btn secondary" disabled>Export selected player JSON</button>
+      <label class="file-button subtle" for="playerJsonInput">Import player JSON</label><input id="playerJsonInput" type="file" accept=".json,application/json">
+      <span class="toolbar-spacer"></span>
+      <button id="undoBtn" class="btn secondary" disabled>Undo</button>
+      <button id="redoBtn" class="btn secondary" disabled>Redo</button>
+      <button id="buildBtn" class="btn primary" disabled>Build &amp; download ROM</button>
+    </div>
+    <div id="messages" class="messages" role="status" aria-live="polite"><div class="notice">Start by loading a source ROM. You can also use Quick Extract to export a roster CSV.</div></div>
+  </section>
 
-  <nav class="jump-bar" aria-label="Section navigation" style="position: sticky; top: 0; z-index: 20;">
-    <a href="#quickExtractSection">Quick Extract</a>
-    <a href="#loadExportSection">Load &amp; Export</a>
-    <a href="#teamSection">Teams (35)</a>
-    <a href="#seqBlockSection">Sequence Slots</a>
-    <a href="#rosterSection">Players (470)</a>
-    <a href="#rosterTable">Table</a>
+  <nav class="tabs">
+    <a href="#players">Players</a><a href="#teams">Teams</a><a href="#sequences">Roster order</a><a href="#about">ROM notes</a>
   </nav>
 
-  <main class="container">
-    <!-- Quick Standalone Tool: Extract CSV directly from a .bin ROM -->
-    <section class="card" id="quickExtractSection">
-      <h2>Quick Extract: <code>.bin</code> ROM &rarr; Roster <code>.csv</code></h2>
-      <p class="hint">
-        Select any Sega Genesis NBA Live '96 <code>.bin</code> ROM to extract its 470-player roster directly into a downloadable <code>.csv</code> file (runs locally in your browser without disturbing the main editor below).
-      </p>
-      <div class="controls-grid">
-        <div class="control-box">
-          <label for="extractRomInput" class="file-label">Select Source ROM (<code>.bin</code>) to Extract CSV</label>
-          <input type="file" id="extractRomInput" accept=".bin,.md,.gen" />
-          <small id="extractRomMeta" class="file-meta">No ROM selected for extraction</small>
+  <section class="panel" id="players">
+    <div class="section-title"><div><p class="eyebrow">02 / PLAYER DATABASE</p><h2>Player editor</h2></div><span id="playerCount" class="tag">No roster loaded</span></div>
+    <div class="player-layout">
+      <aside class="player-browser">
+        <div class="browser-head"><input id="searchInput" type="search" placeholder="Search name, sequence, jersey, position…" disabled><button id="clearSearch" class="icon-btn" title="Clear search">×</button></div>
+        <div id="playerList" class="player-list"><div class="empty">Load a ROM or CSV to browse players.</div></div>
+      </aside>
+      <div class="editor-area">
+        <div class="editor-head">
+          <div><h3 id="selectedPlayerTitle">No player selected</h3><p id="selectedPlayerMeta">Select a player from the list.</p></div>
+          <div class="button-group"><button id="prevPlayer" class="btn secondary" disabled>Previous</button><button id="nextPlayer" class="btn secondary" disabled>Next</button></div>
         </div>
-        <div class="control-box" style="justify-content: center;">
-          <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; cursor: pointer;">
-            <input type="checkbox" id="autoDownloadCsvChk" checked /> Auto-download <code>.csv</code> immediately on file pick
-          </label>
-          <div class="action-row" style="margin-top: 0.4rem;">
-            <button type="button" id="extractDownloadCsvBtn" class="btn btn-primary" disabled>Download Extracted .CSV</button>
-          </div>
-        </div>
-      </div>
-      <div id="extractMessageArea" class="messages" aria-live="polite"></div>
-    </section>
-
-    <!-- Step 1: Upload ROM / CSV -->
-    <section class="card" id="loadExportSection">
-      <h2>1. Load Files into Editor (Local Browser Only)</h2>
-      <p class="hint">All parsing, editing, and ROM building run locally in your browser. Always keep an unmodified backup of your original <code>.bin</code> ROM.</p>
-      <div class="controls-grid">
-        <div class="control-box">
-          <label for="romFileInput" class="file-label">Upload Base / Source ROM (<code>.bin</code>)</label>
-          <input type="file" id="romFileInput" accept=".bin,.md,.gen" />
-          <small id="romFileName" class="file-meta">No ROM file selected</small>
-        </div>
-        <div class="control-box">
-          <label for="csvFileInput" class="file-label">Upload Roster CSV (<code>.csv</code>)</label>
-          <input type="file" id="csvFileInput" accept=".csv,text/csv" />
-          <small id="csvFileName" class="file-meta">No CSV file selected</small>
-        </div>
-      </div>
-      <div class="action-row">
-        <button type="button" id="exportCsvBtn" class="btn btn-secondary" disabled>Export Roster CSV</button>
-        <button type="button" id="exportXlsBtn" class="btn btn-secondary" disabled>Export Roster .XLS</button>
-        <button type="button" id="generateRomBtn" class="btn btn-primary" disabled>Generate &amp; Download New ROM (.bin)</button>
-      </div>
-      <div id="messagesArea" class="messages" aria-live="polite"></div>
-    </section>
-
-    <!-- Step 1b: Edit Teams (All 35 Teams) -->
-    <section class="card" id="teamSection">
-      <div class="section-head">
-        <h2>1b. Edit Team Strings (35 Teams)</h2>
-        <div class="filter-bar">
-          <select id="teamSelect" disabled>
-            <option value="">-- Load ROM to Edit Teams --</option>
-          </select>
-        </div>
-      </div>
-      <form id="teamForm" class="player-editor hidden">
-        <div class="editor-banner">
-          <div>
-            <strong id="editingTeamTitle">No team selected</strong>
-            <span id="teamOffsetBadge" class="badge">Block: --</span>
-          </div>
-          <div class="editor-buttons">
-            <button type="button" id="prevTeamBtn" class="btn btn-ghost">Prev Team</button>
-            <button type="button" id="nextTeamBtn" class="btn btn-ghost">Next Team</button>
-            <button type="button" id="revertTeamBtn" class="btn btn-ghost">Revert</button>
-            <button type="submit" id="saveTeamBtn" class="btn btn-primary">Apply Team Changes</button>
-          </div>
-        </div>
-        <div class="form-grid" id="teamFieldsGrid"></div>
-      </form>
-    </section>
-
-    <!-- Step 1c: Edit Roster Sequence Blocks (0x09B60E+) -->
-    <section class="card" id="seqBlockSection">
-      <div class="section-head">
-        <h2>1c. Edit Roster Sequence Slots (<code>0x09B60E+</code>)</h2>
-        <div class="filter-bar">
-          <select id="seqBlockSelect" disabled>
-            <option value="">-- Load ROM to Edit Roster Slots --</option>
-          </select>
-        </div>
-      </div>
-      <form id="seqBlockForm" class="player-editor hidden">
-        <div class="editor-banner">
-          <div>
-            <strong id="editingSeqBlockTitle">No sequence block selected</strong>
-            <span id="seqBlockMetaBadge" class="badge">Slots: 0</span>
-          </div>
-          <div class="editor-buttons">
-            <button type="button" id="prevSeqBlockBtn" class="btn btn-ghost">Prev Block</button>
-            <button type="button" id="nextSeqBlockBtn" class="btn btn-ghost">Next Block</button>
-            <button type="button" id="revertSeqBlockBtn" class="btn btn-ghost">Revert</button>
-            <button type="submit" id="saveSeqBlockBtn" class="btn btn-primary">Apply Slot Changes</button>
-          </div>
-        </div>
-        <div class="form-grid" id="seqSlotsGrid"></div>
-      </form>
-    </section>
-
-    <!-- Step 2: Filter & Select Player -->
-    <section class="card" id="rosterSection">
-      <div class="section-head">
-        <h2>2. Browse &amp; Edit Roster (470 Players)</h2>
-        <div class="filter-bar">
-          <input type="search" id="searchInput" placeholder="Filter by Seq #, Last Name, First Name, or Pos..." disabled />
-          <button type="button" id="clearSearchBtn" class="btn btn-ghost" disabled>Clear</button>
-          <span id="searchCountBadge" class="badge">0 / 0 shown</span>
-          <select id="playerSelect" disabled>
-            <option value="">-- Select Player --</option>
-          </select>
-        </div>
-      </div>
-
-      <!-- Player Editor Form -->
-      <form id="playerForm" class="player-editor hidden">
-        <div class="editor-banner">
-          <div>
-            <strong id="editingTitle">No player selected</strong>
-            <span id="nameBudgetBadge" class="badge">Name Bytes: 0 / 0</span>
-          </div>
-          <div class="editor-buttons">
-            <button type="button" id="prevPlayerBtn" class="btn btn-ghost">Prev</button>
-            <button type="button" id="nextPlayerBtn" class="btn btn-ghost">Next</button>
-            <button type="button" id="revertPlayerBtn" class="btn btn-ghost">Revert</button>
-            <button type="submit" id="savePlayerBtn" class="btn btn-primary">Apply Player Changes</button>
-          </div>
-        </div>
-        <div class="form-grid">
-          <fieldset class="group-box">
-            <legend>Identity &amp; Appearance</legend>
-            <label>Sequence (0-469) <input type="number" id="field_Sequence:2" min="0" max="65535" required /></label>
-            <label>Last Name <input type="text" id="field_LastName:ascii" maxlength="32" required /></label>
-            <label>First Name <input type="text" id="field_FirstName:ascii" maxlength="32" required /></label>
-            <label>Jersey # <input type="number" id="field_JerseyNumber:1" min="0" max="255" /></label>
-            <label>Position <input type="number" id="field_Position:1" min="0" max="255" /></label>
-            <label>Height (in) <input type="number" id="field_Height:1" min="0" max="255" /></label>
-            <label>Weight (lbs, ROM = Wt - 100) <input type="number" id="field_Weight:1:+100" min="100" max="355" /></label>
-            <label>School ID <input type="number" id="field_School:1" min="0" max="255" /></label>
-            <label>Skin Tone (Dark / Darkest inverted in UI) <input type="number" id="field_SkinTone:1" min="0" max="255" /></label>
-            <label>Head Style <input type="number" id="field_?:1" min="0" max="255" /></label>
-            <label>Shooting Hand <input type="number" id="field_?:1.1" min="0" max="255" /></label>
+        <form id="playerForm">
+          <fieldset id="playerFieldset" disabled>
+            <div class="form-grid">
+              <section class="field-group">
+                <h4>Identity &amp; appearance</h4>
+                <div class="fields">
+                  <label>Record / sequence ID (fixed)<input data-key="Sequence:2" type="number" min="0" max="469" readonly></label>
+                  <label>Last name<input data-key="LastName:ascii" type="text" maxlength="60"></label>
+                  <label>First name<input data-key="FirstName:ascii" type="text" maxlength="60"></label>
+                  <label>Jersey number<input data-key="JerseyNumber:1" type="number" min="0" max="255"></label>
+                  <label>Position code<input data-key="Position:1" type="number" min="0" max="255"></label>
+                  <label>Height (inches)<input data-key="Height:1" type="number" min="0" max="255"></label>
+                  <label>Weight (lbs)<input data-key="Weight:1:+100" type="number" min="100" max="355"></label>
+                  <label>School ID<input data-key="School:1" type="number" min="0" max="255"></label>
+                  <label>Skin tone<input data-key="SkinTone:1" type="number" min="0" max="255"></label>
+                  <label>Hair code<input data-key="?:1" type="number" min="0" max="255"></label>
+                  <label>Face code<input data-key="?:1.1" type="number" min="0" max="255"></label>
+                </div>
+                <p class="field-note">Hair and Face are the original Windows editor's labels for these two bytes. The prior website labels for these bytes were not supported by the original form.</p>
+              </section>
+              <section class="field-group">
+                <h4>Abilities &amp; ratings</h4>
+                <div class="fields">
+                  <label>Overall<input data-key="Overall:1" type="number" min="0" max="255"></label>
+                  <label>Field goal<input data-key="FieldGoal:1" type="number" min="0" max="255"></label>
+                  <label>Three point<input data-key="ThreePoint:1" type="number" min="0" max="255"></label>
+                  <label>Free throw<input data-key="FreeThrow:1" type="number" min="0" max="255"></label>
+                  <label>Dunk<input data-key="Dunk:1" type="number" min="0" max="255"></label>
+                  <label>Steal<input data-key="Steal:1" type="number" min="0" max="255"></label>
+                  <label>Block<input data-key="Block:1" type="number" min="0" max="255"></label>
+                  <label>Offensive rebound<input data-key="OffRebound:1" type="number" min="0" max="255"></label>
+                  <label>Defensive rebound<input data-key="DefRebound:1" type="number" min="0" max="255"></label>
+                  <label>Ball control<input data-key="BallControl:1" type="number" min="0" max="255"></label>
+                  <label>Defensive awareness<input data-key="DefAware:1" type="number" min="0" max="255"></label>
+                  <label>Speed<input data-key="Speed:1" type="number" min="0" max="255"></label>
+                  <label>Agility<input data-key="Agility:1" type="number" min="0" max="255"></label>
+                  <label>Jump<input data-key="Jump:1" type="number" min="0" max="255"></label>
+                  <label>Dribble<input data-key="Dribble:1" type="number" min="0" max="255"></label>
+                  <label>Offensive awareness<input data-key="OffAware:1" type="number" min="0" max="255"></label>
+                </div>
+              </section>
+              <section class="field-group">
+                <h4>Season statistics</h4>
+                <div class="fields">
+                  <label>Games<input data-key="Games:1" type="number" min="0" max="255"></label>
+                  <label>Starts<input data-key="Starts:1" type="number" min="0" max="255"></label>
+                  <label>Minutes<input data-key="Minutes:2" type="number" min="0" max="65535"></label>
+                  <label>Field goals<input data-key="FieldGoals:2" type="number" min="0" max="65535"></label>
+                  <label>FG attempts<input data-key="FieldGoalAttempts:2" type="number" min="0" max="65535"></label>
+                  <label>Three pointers<input data-key="ThreePointers:2" type="number" min="0" max="65535"></label>
+                  <label>3P attempts<input data-key="ThreePointAttempts:2" type="number" min="0" max="65535"></label>
+                  <label>Free throws<input data-key="FreeThrows:2" type="number" min="0" max="65535"></label>
+                  <label>FT attempts<input data-key="reeThrowAttempts:2" type="number" min="0" max="65535"></label>
+                  <label>Off. rebounds<input data-key="OffRebounds:2" type="number" min="0" max="65535"></label>
+                  <label>Def. rebounds<input data-key="DefRebounds:2" type="number" min="0" max="65535"></label>
+                  <label>Assists<input data-key="Assists:2" type="number" min="0" max="65535"></label>
+                  <label>Steals<input data-key="Steals:2" type="number" min="0" max="65535"></label>
+                  <label>Turnovers<input data-key="TurnOvers:2" type="number" min="0" max="65535"></label>
+                  <label>Blocks<input data-key="Blocks:2" type="number" min="0" max="65535"></label>
+                  <label>Points<input data-key="Points:2" type="number" min="0" max="65535"></label>
+                  <label>Fouls<input data-key="Fouls:2" type="number" min="0" max="65535"></label>
+                </div>
+              </section>
+            </div>
+            <details class="advanced">
+              <summary>Advanced / unmapped player bytes (all remaining schema fields)</summary>
+              <p class="field-note">These bytes are preserved and editable. Their game-specific meanings have not been established, so they are intentionally shown by raw CSV field name.</p>
+              <div id="advancedFields" class="fields"></div>
+            </details>
+            <div class="form-actions"><span id="nameBudget" class="tag">Name allocation —</span><span class="spacer"></span><button type="button" id="revertPlayer" class="btn secondary">Revert form</button><button type="submit" class="btn primary">Apply player changes</button></div>
           </fieldset>
-
-          <fieldset class="group-box">
-            <legend>Core Ratings</legend>
-            <label>Overall (OVA) <input type="number" id="field_Overall:1" min="0" max="99" /></label>
-            <label>Field Goal (FG) <input type="number" id="field_FieldGoal:1" min="0" max="99" /></label>
-            <label>3-Point (3P) <input type="number" id="field_ThreePoint:1" min="0" max="99" /></label>
-            <label>Free Throw (FT) <input type="number" id="field_FreeThrow:1" min="0" max="99" /></label>
-            <label>Dunk (DNK) <input type="number" id="field_Dunk:1" min="0" max="99" /></label>
-            <label>Steal (STL) <input type="number" id="field_Steal:1" min="0" max="99" /></label>
-            <label>Block (BLK) <input type="number" id="field_Block:1" min="0" max="99" /></label>
-            <label>Off. Rebound (ORB) <input type="number" id="field_OffRebound:1" min="0" max="99" /></label>
-            <label>Def. Rebound (DRB) <input type="number" id="field_DefRebound:1" min="0" max="99" /></label>
-            <label>Ball Control <input type="number" id="field_BallControl:1" min="0" max="99" /></label>
-            <label>Def. Aware (DAW) <input type="number" id="field_DefAware:1" min="0" max="99" /></label>
-            <label>Speed (SPD) <input type="number" id="field_Speed:1" min="0" max="99" /></label>
-            <label>Agility (AGI) <input type="number" id="field_Agility:1" min="0" max="99" /></label>
-            <label>Jump (JMP) <input type="number" id="field_Jump:1" min="0" max="99" /></label>
-            <label>Dribble (DRI) <input type="number" id="field_Dribble:1" min="0" max="99" /></label>
-            <label>Off. Aware (OAW) <input type="number" id="field_OffAware:1" min="0" max="99" /></label>
-          </fieldset>
-
-          <fieldset class="group-box">
-            <legend>Season Stats</legend>
-            <label>Games (G) <input type="number" id="field_Games:1" min="0" max="255" /></label>
-            <label>Starts (GS) <input type="number" id="field_Starts:1" min="0" max="255" /></label>
-            <label>Minutes (MP) <input type="number" id="field_Minutes:2" min="0" max="65535" /></label>
-            <label>FGM <input type="number" id="field_FieldGoals:2" min="0" max="65535" /></label>
-            <label>FGA <input type="number" id="field_FieldGoalAttempts:2" min="0" max="65535" /></label>
-            <label>3PM <input type="number" id="field_ThreePointers:2" min="0" max="65535" /></label>
-            <label>3PA <input type="number" id="field_ThreePointAttempts:2" min="0" max="65535" /></label>
-            <label>FTM <input type="number" id="field_FreeThrows:2" min="0" max="65535" /></label>
-            <label>FTA <input type="number" id="field_FreeThrowAttempts:2" min="0" max="65535" /></label>
-            <label>ORB <input type="number" id="field_OffRebounds:2" min="0" max="65535" /></label>
-            <label>DRB <input type="number" id="field_DefRebounds:2" min="0" max="65535" /></label>
-            <label>AST <input type="number" id="field_Assists:2" min="0" max="65535" /></label>
-            <label>STL <input type="number" id="field_Steals:2" min="0" max="65535" /></label>
-            <label>TO <input type="number" id="field_TurnOvers:2" min="0" max="65535" /></label>
-            <label>BLK <input type="number" id="field_Blocks:2" min="0" max="65535" /></label>
-            <label>PTS <input type="number" id="field_Points:2" min="0" max="65535" /></label>
-            <label>Fouls (PF) <input type="number" id="field_Fouls:2" min="0" max="65535" /></label>
-          </fieldset>
-        </div>
-        <details class="raw-fields-box">
-          <summary>Advanced / Unmapped Schema Bytes</summary>
-          <div id="unknownFieldsGrid" class="unknown-grid"></div>
-        </details>
-      </form>
-
-      <!-- Roster Table Preview -->
-      <div class="table-wrap">
-        <table id="rosterTable">
-          <thead>
-            <tr>
-              <th>Seq</th>
-              <th>#</th>
-              <th>Last Name</th>
-              <th>First Name</th>
-              <th>Pos</th>
-              <th>Ht</th>
-              <th>Wt</th>
-              <th>OVA</th>
-              <th>PTS</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody id="rosterTableBody">
-            <tr>
-              <td colspan="10" class="empty-row">Upload a <code>.bin</code> ROM or <code>.csv</code> roster to begin.</td>
-            </tr>
-          </tbody>
-        </table>
+        </form>
       </div>
-    </section>
-  </main>
+    </div>
+    <div class="table-wrap">
+      <table><thead><tr><th>Seq</th><th>#</th><th>Last name</th><th>First name</th><th>Pos</th><th>Ht</th><th>Wt</th><th>OVA</th><th>PTS</th><th></th></tr></thead><tbody id="rosterTable"><tr><td colspan="10" class="empty">No roster loaded.</td></tr></tbody></table>
+    </div>
+  </section>
 
-  <script type="module">
-    import {
-      PLAYER_SCHEMA,
-      calculateGenesisChecksum,
-      parseRosterFromRom,
-      exportRosterToCsv,
-      exportRosterToXls,
-      parseRosterFromCsv,
-      applyRosterCsvToRom,
-      TEAM_FIELDS,
-      parseTeamsFromRom,
-      applyTeamsToRom,
-      ROSTER_SEQ_SENTINEL,
-      parseRosterSequenceBlocks,
-      applyRosterSequenceBlocksToRom
-    } from "./editor.js";
+  <section class="panel" id="teams">
+    <div class="section-title"><div><p class="eyebrow">03 / TEAM DATA</p><h2>Team editor</h2></div><span class="tag">35 team records</span></div>
+    <div class="inline-controls"><label>Team<select id="teamSelect" disabled><option>Load a ROM first</option></select></label><span id="teamMeta" class="muted">Team data not loaded</span></div>
+    <form id="teamForm">
+      <fieldset id="teamFieldset" disabled>
+        <div id="teamFields" class="fields team-fields"></div>
+        <h4 class="subheading">Original editor's 11 raw team bytes</h4>
+        <p class="field-note">These are the 11-byte block at team-record offset +0x1A, corresponding to the original form's 11 indexed byte fields. Their individual meanings remain undocumented.</p>
+        <div id="teamBytes" class="fields byte-fields"></div>
+        <div class="form-actions"><span class="spacer"></span><button type="button" id="revertTeam" class="btn secondary">Revert</button><button type="submit" class="btn primary">Apply team changes</button></div>
+      </fieldset>
+    </form>
+  </section>
 
-    const state = {
-      romBytes: null,
-      romName: "",
-      players: [],
-      selectedIndex: -1,
-      teams: [],
-      selectedTeamIndex: -1,
-      seqBlocks: [],
-      selectedSeqBlockIndex: -1,
-      extractedCsvText: "",
-      extractedCsvFilename: ""
-    };
+  <section class="panel" id="sequences">
+    <div class="section-title"><div><p class="eyebrow">04 / ROSTER ASSIGNMENTS</p><h2>Roster order &amp; player assignments</h2></div><span class="tag">Original sequence table</span></div>
+    <p class="muted">The original editor exposed two roster columns per team. The ROM sequence table contains variable-length runs separated by 0x01FF sentinels. This editor exposes the verified runs as editable blocks without assuming every run maps one-to-one to a team.</p>
+    <div class="inline-controls"><label>Sequence block<select id="sequenceSelect" disabled><option>Load a ROM first</option></select></label><span id="sequenceMeta" class="muted">No sequence blocks loaded</span></div>
+    <form id="sequenceForm"><fieldset id="sequenceFieldset" disabled><div id="sequenceSlots" class="sequence-grid"></div><div class="form-actions"><span class="spacer"></span><button type="button" id="revertSequence" class="btn secondary">Revert</button><button type="submit" class="btn primary">Apply roster order</button></div></fieldset></form>
+  </section>
 
-    const el = {
-      extractRomInput: document.getElementById("extractRomInput"),
-      extractRomMeta: document.getElementById("extractRomMeta"),
-      autoDownloadCsvChk: document.getElementById("autoDownloadCsvChk"),
-      extractDownloadCsvBtn: document.getElementById("extractDownloadCsvBtn"),
-      extractMessageArea: document.getElementById("extractMessageArea"),
-      romFileInput: document.getElementById("romFileInput"),
-      csvFileInput: document.getElementById("csvFileInput"),
-      romFileName: document.getElementById("romFileName"),
-      csvFileName: document.getElementById("csvFileName"),
-      romStatus: document.getElementById("romStatus"),
-      rosterStatus: document.getElementById("rosterStatus"),
-      checksumStatus: document.getElementById("checksumStatus"),
-      exportCsvBtn: document.getElementById("exportCsvBtn"),
-      exportXlsBtn: document.getElementById("exportXlsBtn"),
-      generateRomBtn: document.getElementById("generateRomBtn"),
-      messagesArea: document.getElementById("messagesArea"),
-      searchInput: document.getElementById("searchInput"),
-      clearSearchBtn: document.getElementById("clearSearchBtn"),
-      searchCountBadge: document.getElementById("searchCountBadge"),
-      playerSelect: document.getElementById("playerSelect"),
-      playerForm: document.getElementById("playerForm"),
-      editingTitle: document.getElementById("editingTitle"),
-      nameBudgetBadge: document.getElementById("nameBudgetBadge"),
-      prevPlayerBtn: document.getElementById("prevPlayerBtn"),
-      nextPlayerBtn: document.getElementById("nextPlayerBtn"),
-      revertPlayerBtn: document.getElementById("revertPlayerBtn"),
-      rosterTableBody: document.getElementById("rosterTableBody"),
-      unknownFieldsGrid: document.getElementById("unknownFieldsGrid"),
-      teamSelect: document.getElementById("teamSelect"),
-      teamForm: document.getElementById("teamForm"),
-      editingTeamTitle: document.getElementById("editingTeamTitle"),
-      teamOffsetBadge: document.getElementById("teamOffsetBadge"),
-      prevTeamBtn: document.getElementById("prevTeamBtn"),
-      nextTeamBtn: document.getElementById("nextTeamBtn"),
-      revertTeamBtn: document.getElementById("revertTeamBtn"),
-      teamFieldsGrid: document.getElementById("teamFieldsGrid"),
-      seqBlockSelect: document.getElementById("seqBlockSelect"),
-      seqBlockForm: document.getElementById("seqBlockForm"),
-      editingSeqBlockTitle: document.getElementById("editingSeqBlockTitle"),
-      seqBlockMetaBadge: document.getElementById("seqBlockMetaBadge"),
-      prevSeqBlockBtn: document.getElementById("prevSeqBlockBtn"),
-      nextSeqBlockBtn: document.getElementById("nextSeqBlockBtn"),
-      revertSeqBlockBtn: document.getElementById("revertSeqBlockBtn"),
-      seqSlotsGrid: document.getElementById("seqSlotsGrid")
-    };
+  <section class="panel notes" id="about">
+    <p class="eyebrow">05 / IMPORTANT ROM NOTES</p>
+    <h2>What this build does — and what it does not assume</h2>
+    <ul>
+      <li>ROM extraction reads the 470-player pointer table and exports all fields in the established 86-column CSV schema.</li>
+      <li>ROM generation starts from the loaded source ROM, applies edited team strings and 11 raw team bytes, applies sequence-table changes, writes the 470 player records, then recalculates the Genesis checksum.</li>
+      <li>Player records are fixed in place. Player names must fit the original allocated byte span. This build does not relocate records or rebuild the pointer table to make longer names fit.</li>
+      <li>Team abbreviation is not independently written because its exact storage mapping has not yet been verified. The 11 original raw team bytes are exposed instead of assigning them guessed meanings.</li>
+      <li>The sequence blocks are exposed as discovered in the ROM. Their relationship to the original program's team/roster labels should be validated in an emulator before treating the block names as official team names.</li>
+      <li>Keep an untouched backup of the original ROM. Test each generated ROM in an emulator before using it as your master image.</li>
+    </ul>
+  </section>
+  <footer>NBA Live '96 Genesis Editor · local-only ROM processing · no files are uploaded to a server</footer>
+</main>
 
-    const KNOWN_INPUT_KEYS = new Set([
-      "Sequence:2",
-      "LastName:ascii",
-      "FirstName:ascii",
-      "JerseyNumber:1",
-      "Position:1",
-      "Height:1",
-      "Weight:1:+100",
-      "School:1",
-      "SkinTone:1",
-      "?:1",
-      "?:1.1",
-      "Overall:1",
-      "FieldGoal:1",
-      "ThreePoint:1",
-      "FreeThrow:1",
-      "Dunk:1",
-      "Steal:1",
-      "Block:1",
-      "OffRebound:1",
-      "DefRebound:1",
-      "BallControl:1",
-      "DefAware:1",
-      "Speed:1",
-      "Agility:1",
-      "Jump:1",
-      "Dribble:1",
-      "OffAware:1",
-      "Games:1",
-      "Starts:1",
-      "Minutes:2",
-      "FieldGoals:2",
-      "FieldGoalAttempts:2",
-      "ThreePointers:2",
-      "ThreePointAttempts:2",
-      "FreeThrows:2",
-      "FreeThrowAttempts:2",
-      "OffRebounds:2",
-      "DefRebounds:2",
-      "Assists:2",
-      "Steals:2",
-      "TurnOvers:2",
-      "Blocks:2",
-      "Points:2",
-      "Fouls:2"
-    ]);
+<script type="module">
+import {
+  PLAYER_SCHEMA, TEAM_FIELDS, TEAM_BYTE_COUNT, validateGenesisRom,
+  calculateGenesisChecksum, parseRosterFromRom, exportRosterToCsv, exportRosterToXls,
+  parseRosterFromCsv, applyRosterCsvToRom, parseTeamsFromRom, applyTeamsToRom,
+  parseRosterSequenceBlocks, applyRosterSequenceBlocksToRom
+} from "./editor.js";
 
-    function escapeHtml(str) {
-      return String(str ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-    }
-
-    function buildUnknownInputs() {
-      el.unknownFieldsGrid.innerHTML = "";
-      for (const field of PLAYER_SCHEMA) {
-        if (!KNOWN_INPUT_KEYS.has(field.key) && field.type !== "ascii") {
-          const wrap = document.createElement("label");
-          wrap.textContent = field.key + " ";
-          const inp = document.createElement("input");
-          inp.type = "number";
-          inp.id = `field_${field.key}`;
-          inp.min = "0";
-          inp.max = field.size === 2 ? "65535" : "255";
-          wrap.appendChild(inp);
-          el.unknownFieldsGrid.appendChild(wrap);
-        }
-      }
-    }
-
-    function showMessage(type, lines, targetEl = el.messagesArea) {
-      const list = Array.isArray(lines) ? lines : [lines];
-      targetEl.innerHTML = `<div class="msg msg-${type}"><ul>${list
-        .map((line) => `<li>${escapeHtml(line)}</li>`)
-        .join("")}</ul></div>`;
-    }
-
-    function findDuplicateSequences(players) {
-      const seen = new Map();
-      const dupes = new Set();
-      players.forEach((p, idx) => {
-        const seq = Number(p["Sequence:2"]);
-        if (seen.has(seq)) {
-          dupes.add(seq);
-        } else {
-          seen.set(seq, idx);
-        }
-      });
-      return Array.from(dupes);
-    }
-
-    function updateStatusBar() {
-      if (state.romBytes) {
-        const csum = calculateGenesisChecksum(state.romBytes);
-        el.romStatus.textContent = `ROM: ${state.romBytes.length.toLocaleString()} B`;
-        el.romStatus.classList.add("pill-ok");
-        el.checksumStatus.textContent = `Checksum: 0x${csum.toString(16).padStart(4, "0")}`;
-      } else {
-        el.romStatus.textContent = "ROM: Not Loaded";
-        el.romStatus.classList.remove("pill-ok");
-        el.checksumStatus.textContent = "Checksum: --";
-      }
-
-      el.rosterStatus.textContent = `Roster: ${state.players.length} Players`;
-      if (state.players.length > 0) {
-        el.rosterStatus.classList.add("pill-ok");
-      } else {
-        el.rosterStatus.classList.remove("pill-ok");
-      }
-
-      const hasRoster = state.players.length > 0;
-      el.exportCsvBtn.disabled = !hasRoster;
-      el.exportXlsBtn.disabled = !hasRoster;
-      el.searchInput.disabled = !hasRoster;
-      el.clearSearchBtn.disabled = !hasRoster;
-      el.playerSelect.disabled = !hasRoster;
-      el.generateRomBtn.disabled = !(hasRoster && state.romBytes);
-    }
-
-    function populatePlayerSelect(filterText = "") {
-      const q = filterText.trim().toLowerCase();
-      el.playerSelect.innerHTML = '<option value="">-- Select Player --</option>';
-      state.players.forEach((p, idx) => {
-        const seq = p["Sequence:2"];
-        const last = p["LastName:ascii"] || "";
-        const first = p["FirstName:ascii"] || "";
-        const pos = p["Position:1"];
-        const label = `[Seq ${seq}] ${last}, ${first} (#${p["JerseyNumber:1"]}, Pos ${pos}, OVA ${p["Overall:1"]})`;
-        if (!q || label.toLowerCase().includes(q)) {
-          const opt = document.createElement("option");
-          opt.value = String(idx);
-          opt.textContent = label;
-          if (idx === state.selectedIndex) opt.selected = true;
-          el.playerSelect.appendChild(opt);
-        }
-      });
-    }
-
-    function renderRosterTable(filterText = "") {
-      const q = filterText.trim().toLowerCase();
-      const rows = [];
-      state.players.forEach((p, idx) => {
-        const seq = String(p["Sequence:2"] ?? "");
-        const last = String(p["LastName:ascii"] ?? "");
-        const first = String(p["FirstName:ascii"] ?? "");
-        const pos = String(p["Position:1"] ?? "");
-        const hay = `${seq} ${last} ${first} ${pos}`.toLowerCase();
-        if (q && !hay.includes(q)) return;
-        rows.push(`
-          <tr data-idx="${idx}" class="${idx === state.selectedIndex ? "selected-row" : ""}">
-            <td>${escapeHtml(seq)}</td>
-            <td>${escapeHtml(p["JerseyNumber:1"])}</td>
-            <td>${escapeHtml(last)}</td>
-            <td>${escapeHtml(first)}</td>
-            <td>${escapeHtml(pos)}</td>
-            <td>${escapeHtml(p["Height:1"])}</td>
-            <td>${escapeHtml(p["Weight:1:+100"])}</td>
-            <td>${escapeHtml(p["Overall:1"])}</td>
-            <td>${escapeHtml(p["Points:2"])}</td>
-            <td><button type="button" class="btn btn-small" data-edit-idx="${idx}">Edit</button></td>
-          </tr>
-        `);
-      });
-      el.searchCountBadge.textContent = `${rows.length} / ${state.players.length} shown`;
-      el.rosterTableBody.innerHTML = rows.length
-        ? rows.join("")
-        : '<tr><td colspan="10" class="empty-row">No matching players found.</td></tr>';
-    }
-
-    function updateNameBudgetBadge(player, lastVal, firstVal) {
-      const usedBytes = String(lastVal ?? "").length + 1 + String(firstVal ?? "").length + 1;
-      const maxBytes = player._maxNameBytes;
-      if (typeof maxBytes === "number" && maxBytes > 0) {
-        el.nameBudgetBadge.textContent = `Name Bytes: ${usedBytes} / ${maxBytes} max`;
-        el.nameBudgetBadge.classList.toggle("badge-warn", usedBytes > maxBytes);
-      } else {
-        el.nameBudgetBadge.textContent = `Name Bytes: ${usedBytes} (CSV-only mode)`;
-        el.nameBudgetBadge.classList.remove("badge-warn");
-      }
-    }
-
-    function selectPlayer(idx) {
-      if (idx < 0 || idx >= state.players.length) {
-        state.selectedIndex = -1;
-        el.playerForm.classList.add("hidden");
-        return;
-      }
-      state.selectedIndex = idx;
-      const p = state.players[idx];
-      el.playerForm.classList.remove("hidden");
-      el.playerSelect.value = String(idx);
-      el.editingTitle.textContent = `Editing Seq ${p["Sequence:2"]}: ${p["FirstName:ascii"]} ${p["LastName:ascii"]}`;
-      for (const field of PLAYER_SCHEMA) {
-        const inp = document.getElementById(`field_${field.key}`);
-        if (inp) {
-          inp.value = p[field.key] ?? "";
-        }
-      }
-      updateNameBudgetBadge(p, p["LastName:ascii"], p["FirstName:ascii"]);
-      renderRosterTable(el.searchInput.value);
-    }
-
-    function downloadBlob(content, filename, mimeType) {
-      const blob = new Blob([content], { type: mimeType });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }
-
-    el.extractRomInput.addEventListener("change", async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      try {
-        const buf = await file.arrayBuffer();
-        const bytes = new Uint8Array(buf);
-        const extractedPlayers = parseRosterFromRom(bytes);
-        const csvText = exportRosterToCsv(extractedPlayers);
-        const baseName = file.name.replace(/\.[^.]+$/, "");
-        const csvName = `${baseName}_roster.csv`;
-        state.extractedCsvText = csvText;
-        state.extractedCsvFilename = csvName;
-        el.extractRomMeta.textContent = `${file.name} (${bytes.length.toLocaleString()} bytes) -> ${extractedPlayers.length} players ready`;
-        el.extractDownloadCsvBtn.disabled = false;
-        if (el.autoDownloadCsvChk.checked) {
-          downloadBlob(csvText, csvName, "text/csv;charset=utf-8;");
-          showMessage("ok", `Extracted ${extractedPlayers.length} players from ${file.name} and downloaded ${csvName}.`, el.extractMessageArea);
-        } else {
-          showMessage("ok", `Extracted ${extractedPlayers.length} players from ${file.name}. Click "Download Extracted .CSV" to save ${csvName}.`, el.extractMessageArea);
-        }
-      } catch (err) {
-        el.extractDownloadCsvBtn.disabled = true;
-        showMessage("error", `Failed to extract CSV from ROM: ${err.message}`, el.extractMessageArea);
-      } finally {
-        e.target.value = "";
-      }
-    });
-
-    el.extractDownloadCsvBtn.addEventListener("click", () => {
-      if (!state.extractedCsvText) return;
-      downloadBlob(state.extractedCsvText, state.extractedCsvFilename || "nba_live_96_roster.csv", "text/csv;charset=utf-8;");
-      showMessage("ok", `Downloaded ${state.extractedCsvFilename || "nba_live_96_roster.csv"}.`, el.extractMessageArea);
-    });
-
-    function populateTeamSelect() {
-      el.teamSelect.innerHTML = '<option value="">-- Select Team (1-35) --</option>';
-      state.teams.forEach((t, idx) => {
-        const opt = document.createElement("option");
-        opt.value = String(idx);
-        opt.textContent = t.label;
-        if (idx === state.selectedTeamIndex) opt.selected = true;
-        el.teamSelect.appendChild(opt);
-      });
-    }
-
-    function selectTeam(idx) {
-      if (idx < 0 || idx >= state.teams.length) {
-        state.selectedTeamIndex = -1;
-        el.teamForm.classList.add("hidden");
-        return;
-      }
-      state.selectedTeamIndex = idx;
-      const t = state.teams[idx];
-      el.teamForm.classList.remove("hidden");
-      el.teamSelect.value = String(idx);
-      el.editingTeamTitle.textContent = t.label;
-      el.teamOffsetBadge.textContent = `Block: 0x${t.blockOffset.toString(16)}`;
-      el.teamFieldsGrid.innerHTML = "";
-      for (const fieldName of TEAM_FIELDS) {
-        const meta = t.fieldMeta[fieldName];
-        const val = t.fields[fieldName] ?? "";
-        const usedBytes = String(val).length + 1;
-        const sharedNote = meta.sharedWith.length ? ` (shares ptr w/ ${meta.sharedWith.join(", ")})` : "";
-        const box = document.createElement("div");
-        box.className = "group-box";
-        box.innerHTML = `
-          <legend>${escapeHtml(fieldName)}</legend>
-          <label style="grid-column: 1 / -1;">
-            Text @ 0x${meta.address.toString(16)} (max ${meta.maxBytes}B incl. \\0${escapeHtml(sharedNote)})
-            <input type="text" id="team_field_${escapeHtml(fieldName)}" value="${escapeHtml(val)}" />
-          </label>
-          <small class="file-meta" id="team_budget_${escapeHtml(fieldName)}" style="grid-column: 1 / -1;">Bytes used: ${usedBytes} / ${meta.maxBytes}</small>
-        `;
-        el.teamFieldsGrid.appendChild(box);
-        const inp = box.querySelector("input");
-        const budgetEl = box.querySelector("small");
-        inp.addEventListener("input", () => {
-          const bUsed = inp.value.length + 1;
-          budgetEl.textContent = `Bytes used: ${bUsed} / ${meta.maxBytes}`;
-          budgetEl.style.color = bUsed > meta.maxBytes ? "#fecaca" : "";
-        });
-      }
-    }
-
-    function getPlayerLabelBySeq(seqVal) {
-      if (Number(seqVal) === ROSTER_SEQ_SENTINEL) return "Empty / Sentinel (0x01FF / 511)";
-      const p = state.players.find((pl) => Number(pl["Sequence:2"]) === Number(seqVal));
-      if (!p) return `Seq ${seqVal}`;
-      return `Seq ${seqVal}: ${p["FirstName:ascii"]} ${p["LastName:ascii"]}`;
-    }
-
-    function populateSeqBlockSelect() {
-      el.seqBlockSelect.innerHTML = '<option value="">-- Select Sequence Block --</option>';
-      state.seqBlocks.forEach((b, idx) => {
-        const opt = document.createElement("option");
-        opt.value = String(idx);
-        opt.textContent = b.label;
-        if (idx === state.selectedSeqBlockIndex) opt.selected = true;
-        el.seqBlockSelect.appendChild(opt);
-      });
-    }
-
-    function selectSeqBlock(idx) {
-      if (idx < 0 || idx >= state.seqBlocks.length) {
-        state.selectedSeqBlockIndex = -1;
-        el.seqBlockForm.classList.add("hidden");
-        return;
-      }
-      state.selectedSeqBlockIndex = idx;
-      const b = state.seqBlocks[idx];
-      el.seqBlockForm.classList.remove("hidden");
-      el.seqBlockSelect.value = String(idx);
-      el.editingSeqBlockTitle.textContent = b.label;
-      el.seqBlockMetaBadge.textContent = `Slots: ${b.entries.length} (0x${b.startOffset.toString(16)}-0x${b.endOffset.toString(16)})`;
-      el.seqSlotsGrid.innerHTML = "";
-      b.entries.forEach((entry, sIdx) => {
-        const box = document.createElement("div");
-        box.className = "group-box";
-        box.innerHTML = `
-          <legend>Slot #${sIdx + 1} @ 0x${entry.offset.toString(16)}</legend>
-          <label style="grid-column: 1 / -1;">
-            Sequence ID (0-469 or 511)
-            <input type="number" min="0" max="511" id="seq_slot_${sIdx}" value="${entry.value}" />
-          </label>
-          <small class="file-meta" id="seq_slot_desc_${sIdx}" style="grid-column: 1 / -1;">${escapeHtml(getPlayerLabelBySeq(entry.value))}</small>
-        `;
-        el.seqSlotsGrid.appendChild(box);
-        const inp = box.querySelector("input");
-        const desc = box.querySelector("small");
-        inp.addEventListener("input", () => {
-          desc.textContent = getPlayerLabelBySeq(inp.value);
-        });
-      });
-    }
-
-    el.romFileInput.addEventListener("change", async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      try {
-        const buf = await file.arrayBuffer();
-        state.romBytes = new Uint8Array(buf);
-        state.romName = file.name;
-        el.romFileName.textContent = `${file.name} (${state.romBytes.length.toLocaleString()} bytes)`;
-        state.players = parseRosterFromRom(state.romBytes);
-        state.teams = parseTeamsFromRom(state.romBytes);
-        state.seqBlocks = parseRosterSequenceBlocks(state.romBytes);
-        el.teamSelect.disabled = false;
-        el.seqBlockSelect.disabled = false;
-        populateSeqBlockSelect();
-        if (state.seqBlocks.length > 0) selectSeqBlock(0);
-        populateTeamSelect();
-        if (state.teams.length > 0) selectTeam(0);
-        state.selectedIndex = state.players.length > 0 ? 0 : -1;
-        populatePlayerSelect(el.searchInput.value);
-        renderRosterTable(el.searchInput.value);
-        if (state.selectedIndex >= 0) selectPlayer(state.selectedIndex);
-        updateStatusBar();
-        showMessage("ok", `Loaded ${file.name} and parsed ${state.players.length} players from ROM.`);
-      } catch (err) {
-        showMessage("error", `Failed to parse ROM: ${err.message}`);
-      } finally {
-        e.target.value = "";
-      }
-    });
-
-    el.csvFileInput.addEventListener("change", async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      try {
-        const text = await file.text();
-        const imported = parseRosterFromCsv(text);
-        if (state.players.length > 0) {
-          const maxMap = new Map(state.players.map((p) => [Number(p["Sequence:2"]), p._maxNameBytes]));
-          imported.forEach((p) => {
-            if (maxMap.has(Number(p["Sequence:2"]))) {
-              p._maxNameBytes = maxMap.get(Number(p["Sequence:2"]));
-            }
-          });
-        }
-        state.players = imported;
-        el.csvFileName.textContent = `${file.name} (${state.players.length} rows)`;
-        state.selectedIndex = state.players.length > 0 ? 0 : -1;
-        populatePlayerSelect(el.searchInput.value);
-        renderRosterTable(el.searchInput.value);
-        if (state.selectedIndex >= 0) selectPlayer(state.selectedIndex);
-        updateStatusBar();
-        showMessage("ok", `Loaded ${file.name} (${state.players.length} players).`);
-      } catch (err) {
-        showMessage("error", `Failed to parse CSV: ${err.message}`);
-      } finally {
-        e.target.value = "";
-      }
-    });
-
-    el.exportCsvBtn.addEventListener("click", () => {
-      const csvStr = exportRosterToCsv(state.players);
-      downloadBlob(csvStr, "nba_live_96_roster.csv", "text/csv;charset=utf-8;");
-      showMessage("ok", "Exported nba_live_96_roster.csv.");
-    });
-
-    el.exportXlsBtn.addEventListener("click", () => {
-      const xlsStr = exportRosterToXls(state.players);
-      downloadBlob(xlsStr, "nba_live_96_roster.xls", "application/vnd.ms-excel;charset=utf-8;");
-      showMessage("ok", "Exported nba_live_96_roster.xls.");
-    });
-
-    el.generateRomBtn.addEventListener("click", () => {
-      if (!state.romBytes) {
-        showMessage("error", "Please upload a base .bin ROM first.");
-        return;
-      }
-      const dupes = findDuplicateSequences(state.players);
-      if (dupes.length > 0) {
-        showMessage("error", `Duplicate Sequence IDs detected: ${dupes.join(", ")}. Fix duplicate sequences before generating the ROM.`);
-        return;
-      }
-      const teamResult = applyTeamsToRom(state.romBytes, state.teams, { strictStringLength: true });
-      if (!teamResult.ok) {
-        showMessage("error", teamResult.errors);
-        return;
-      }
-      const seqResult = applyRosterSequenceBlocksToRom(teamResult.rom, state.seqBlocks);
-      if (!seqResult.ok) {
-        showMessage("error", seqResult.errors);
-        return;
-      }
-      const result = applyRosterCsvToRom(seqResult.rom, state.players, { strictNameLength: true });
-      if (!result.ok) {
-        showMessage("error", result.errors);
-        return;
-      }
-      const outName = state.romName
-        ? state.romName.replace(/(\.[^.]+)?$/, "_edited.bin")
-        : "NBA_Live_96_edited.bin";
-      downloadBlob(result.rom, outName, "application/octet-stream");
-      const msg = [
-        `Generated ${outName} with updated Genesis checksum 0x${result.checksum.toString(16).padStart(4, "0")}.`,
-        ...result.warnings
-      ];
-      showMessage(result.warnings.length ? "warn" : "ok", msg);
-    });
-
-    el.searchInput.addEventListener("input", () => {
-      const q = el.searchInput.value;
-      populatePlayerSelect(q);
-      renderRosterTable(q);
-    });
-
-    el.clearSearchBtn.addEventListener("click", () => {
-      el.searchInput.value = "";
-      populatePlayerSelect("");
-      renderRosterTable("");
-    });
-
-    el.playerSelect.addEventListener("change", () => {
-      const idx = parseInt(el.playerSelect.value, 10);
-      if (!Number.isNaN(idx)) selectPlayer(idx);
-    });
-
-    el.rosterTableBody.addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-edit-idx]");
-      if (!btn) return;
-      const idx = parseInt(btn.getAttribute("data-edit-idx"), 10);
-      if (!Number.isNaN(idx)) {
-        selectPlayer(idx);
-        el.playerForm.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      }
-    });
-
-    el.prevPlayerBtn.addEventListener("click", () => {
-      if (state.selectedIndex > 0) selectPlayer(state.selectedIndex - 1);
-    });
-
-    el.nextPlayerBtn.addEventListener("click", () => {
-      if (state.selectedIndex < state.players.length - 1) selectPlayer(state.selectedIndex + 1);
-    });
-
-    el.revertPlayerBtn.addEventListener("click", () => {
-      if (state.selectedIndex >= 0) {
-        selectPlayer(state.selectedIndex);
-        showMessage("ok", "Reverted unapplied player form inputs.");
-      }
-    });
-
-    document.getElementById("field_LastName:ascii").addEventListener("input", () => {
-      if (state.selectedIndex >= 0) {
-        updateNameBudgetBadge(
-          state.players[state.selectedIndex],
-          document.getElementById("field_LastName:ascii").value,
-          document.getElementById("field_FirstName:ascii").value
-        );
-      }
-    });
-
-    document.getElementById("field_FirstName:ascii").addEventListener("input", () => {
-      if (state.selectedIndex >= 0) {
-        updateNameBudgetBadge(
-          state.players[state.selectedIndex],
-          document.getElementById("field_LastName:ascii").value,
-          document.getElementById("field_FirstName:ascii").value
-        );
-      }
-    });
-
-    el.playerForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      if (state.selectedIndex < 0) return;
-      const p = state.players[state.selectedIndex];
-      for (const field of PLAYER_SCHEMA) {
-        const inp = document.getElementById(`field_${field.key}`);
-        if (!inp) continue;
-        if (field.type === "ascii") {
-          p[field.key] = inp.value;
-        } else {
-          const n = parseInt(inp.value, 10);
-          p[field.key] = Number.isNaN(n) ? 0 : n;
-        }
-      }
-      populatePlayerSelect(el.searchInput.value);
-      renderRosterTable(el.searchInput.value);
-      selectPlayer(state.selectedIndex);
-      showMessage("ok", `Applied changes in memory for Seq ${p["Sequence:2"]} (${p["FirstName:ascii"]} ${p["LastName:ascii"]}).`);
-    });
-
-    el.teamSelect.addEventListener("change", () => {
-      const idx = parseInt(el.teamSelect.value, 10);
-      if (!Number.isNaN(idx)) selectTeam(idx);
-    });
-
-    el.prevTeamBtn.addEventListener("click", () => {
-      if (state.selectedTeamIndex > 0) selectTeam(state.selectedTeamIndex - 1);
-    });
-
-    el.nextTeamBtn.addEventListener("click", () => {
-      if (state.selectedTeamIndex < state.teams.length - 1) selectTeam(state.selectedTeamIndex + 1);
-    });
-
-    el.revertTeamBtn.addEventListener("click", () => {
-      if (state.selectedTeamIndex >= 0) {
-        selectTeam(state.selectedTeamIndex);
-        showMessage("ok", "Reverted unapplied team form inputs.");
-      }
-    });
-
-    el.teamForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      if (state.selectedTeamIndex < 0) return;
-      const t = state.teams[state.selectedTeamIndex];
-      for (const fieldName of TEAM_FIELDS) {
-        const inp = document.getElementById(`team_field_${fieldName}`);
-        if (inp) {
-          t.fields[fieldName] = inp.value;
-        }
-      }
-      t.label = `#${t.index + 1} ${t.fields.City} ${t.fields.Name1}`.trim();
-      populateTeamSelect();
-      selectTeam(state.selectedTeamIndex);
-      showMessage("ok", `Applied team string changes in memory for ${t.label}.`);
-    });
-
-    el.seqBlockSelect.addEventListener("change", () => {
-      const idx = parseInt(el.seqBlockSelect.value, 10);
-      if (!Number.isNaN(idx)) selectSeqBlock(idx);
-    });
-
-    el.prevSeqBlockBtn.addEventListener("click", () => {
-      if (state.selectedSeqBlockIndex > 0) selectSeqBlock(state.selectedSeqBlockIndex - 1);
-    });
-
-    el.nextSeqBlockBtn.addEventListener("click", () => {
-      if (state.selectedSeqBlockIndex < state.seqBlocks.length - 1) selectSeqBlock(state.selectedSeqBlockIndex + 1);
-    });
-
-    el.revertSeqBlockBtn.addEventListener("click", () => {
-      if (state.selectedSeqBlockIndex >= 0) {
-        selectSeqBlock(state.selectedSeqBlockIndex);
-        showMessage("ok", "Reverted unapplied sequence slot inputs.");
-      }
-    });
-
-    el.seqBlockForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      if (state.selectedSeqBlockIndex < 0) return;
-      const b = state.seqBlocks[state.selectedSeqBlockIndex];
-      b.entries.forEach((entry, sIdx) => {
-        const inp = document.getElementById(`seq_slot_${sIdx}`);
-        if (inp) {
-          const val = parseInt(inp.value, 10);
-          entry.value = Number.isNaN(val) ? ROSTER_SEQ_SENTINEL : val;
-          entry.isSentinel = entry.value === ROSTER_SEQ_SENTINEL;
-        }
-      });
-      selectSeqBlock(state.selectedSeqBlockIndex);
-      showMessage("ok", `Applied roster sequence slot changes in memory for ${b.label}.`);
-    });
-
-    buildUnknownInputs();
-    updateStatusBar();
-  </script>
+const $ = id => document.getElementById(id);
+const state = {
+  rom:null, romName:"", players:[], teams:[], blocks:[],
+  selectedPlayer:-1, selectedTeam:-1, selectedBlock:-1,
+  extractCsv:null, history:[], future:[],
+  dirtyPlayer:false, dirtyTeam:false, dirtySequence:false
+};
+const known = new Set([
+ "Sequence:2","LastName:ascii","FirstName:ascii","JerseyNumber:1","Position:1","Height:1",
+ "Weight:1:+100","School:1","SkinTone:1","?:1","?:1.1","Overall:1","FieldGoal:1",
+ "ThreePoint:1","FreeThrow:1","Dunk:1","Steal:1","Block:1","OffRebound:1",
+ "DefRebound:1","BallControl:1","DefAware:1","Speed:1","Agility:1","Jump:1",
+ "Dribble:1","OffAware:1","Games:1","Starts:1","Minutes:2","FieldGoals:2",
+ "FieldGoalAttempts:2","ThreePointers:2","ThreePointAttempts:2","FreeThrows:2",
+ "reeThrowAttempts:2","OffRebounds:2","DefRebounds:2","Assists:2","Steals:2",
+ "TurnOvers:2","Blocks:2","Points:2","Fouls:2"
+]);
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function download(data,name,type="application/octet-stream"){
+ const blob=data instanceof Blob?data:new Blob([data],{type});
+ const url=URL.createObjectURL(blob),a=document.createElement("a");
+ a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function message(kind,text){
+ const box=$("messages");box.className="messages";
+ box.innerHTML=`<div class="notice ${kind}">${Array.isArray(text)?text.map(esc).join("<br>"):esc(text)}</div>`;
+}
+function snapshot(){return JSON.stringify({players:state.players,teams:state.teams,blocks:state.blocks});}
+function pushHistory(){
+ state.history.push(snapshot());if(state.history.length>40)state.history.shift();
+ state.future=[];updateButtons();
+}
+function restoreSnapshot(s){
+ const x=JSON.parse(s);state.players=x.players;state.teams=x.teams;state.blocks=x.blocks;
+ state.dirtyPlayer=state.dirtyTeam=state.dirtySequence=false;
+ renderAll();
+}
+function updateButtons(){
+ $("undoBtn").disabled=!state.history.length;
+ $("redoBtn").disabled=!state.future.length;
+ $("exportCsvBtn").disabled=!state.players.length;
+ $("exportXlsBtn").disabled=!state.players.length;
+ $("exportPlayerBtn").disabled=state.selectedPlayer<0;
+ $("buildBtn").disabled=!state.rom||state.players.length!==470;
+ $("rosterStatus").textContent=`${state.players.length} / 470 players`;
+ $("playerCount").textContent=state.players.length?`${state.players.length} records loaded`:"No roster loaded";
+ $("romStatus").textContent=state.rom?`${state.rom.length.toLocaleString()} byte ROM`:"ROM not loaded";
+ $("checksumStatus").textContent=state.rom?`Calculated checksum 0x${calculateGenesisChecksum(state.rom).toString(16).padStart(4,"0")}`:"Checksum —";
+ $("searchInput").disabled=!state.players.length;
+}
+function askDiscard(flag){
+ if(!state[flag])return true;
+ const ok=confirm("You have unapplied form changes. Discard them and continue?");
+ if(ok)state[flag]=false;
+ return ok;
+}
+function playerLabel(p){
+ return `#${p["JerseyNumber:1"]??"?"} ${p["FirstName:ascii"]??""} ${p["LastName:ascii"]??""}`.trim();
+}
+function renderPlayerList(){
+ const q=$("searchInput").value.trim().toLowerCase();
+ const matches=state.players.map((p,i)=>({p,i})).filter(({p,i})=>{
+   const hay=[p["Sequence:2"],p["JerseyNumber:1"],p["FirstName:ascii"],p["LastName:ascii"],p["Position:1"],p["Overall:1"],p["Points:2"]].join(" ").toLowerCase();
+   return !q||hay.includes(q);
+ });
+ $("playerList").innerHTML=matches.length?matches.map(({p,i})=>`<button class="player-option ${i===state.selectedPlayer?"active":""}" data-player="${i}"><span class="player-option-name">${esc(playerLabel(p))}</span><small>SEQ ${esc(p["Sequence:2"])} · POS ${esc(p["Position:1"])} · OVR ${esc(p["Overall:1"])}</small></button>`).join(""):`<div class="empty">No matching players.</div>`;
+ $("rosterTable").innerHTML=matches.length?matches.map(({p,i})=>`<tr class="${i===state.selectedPlayer?"selected":""}"><td>${esc(p["Sequence:2"])}</td><td>${esc(p["JerseyNumber:1"])}</td><td>${esc(p["LastName:ascii"])}</td><td>${esc(p["FirstName:ascii"])}</td><td>${esc(p["Position:1"])}</td><td>${esc(p["Height:1"])}</td><td>${esc(p["Weight:1:+100"])}</td><td>${esc(p["Overall:1"])}</td><td>${esc(p["Points:2"])}</td><td><button class="btn mini" data-edit="${i}">Edit</button></td></tr>`).join(""):`<tr><td colspan="10" class="empty">No matching players.</td></tr>`;
+}
+function makeAdvancedFields(){
+ const root=$("advancedFields");root.innerHTML="";
+ for(const f of PLAYER_SCHEMA){
+  if(known.has(f.key)||f.type==="ascii")continue;
+  const label=document.createElement("label");label.textContent=f.key;
+  const input=document.createElement("input");input.type="number";input.min="0";input.max=f.size===2?"65535":"255";input.dataset.key=f.key;
+  label.append(input);root.append(label);
+ }
+}
+function fillPlayerForm(p){
+ const form=$("playerForm");
+ form.querySelectorAll("[data-key]").forEach(inp=>{
+   const key=inp.dataset.key;inp.value=p[key]??(inp.type==="number"?0:"");
+ });
+ const used=String(p["LastName:ascii"]??"").length+String(p["FirstName:ascii"]??"").length+2;
+ $("nameBudget").textContent=`Name bytes ${used} / ${p._maxNameBytes??"?"}`;
+ $("nameBudget").classList.toggle("warning",Number.isFinite(p._maxNameBytes)&&used>p._maxNameBytes);
+ $("selectedPlayerTitle").textContent=playerLabel(p);
+ $("selectedPlayerMeta").textContent=`Sequence ${p["Sequence:2"]} · record 0x${(p._romStart??0).toString(16).toUpperCase()}`;
+ $("playerFieldset").disabled=false;
+ $("prevPlayer").disabled=state.selectedPlayer<=0;
+ $("nextPlayer").disabled=state.selectedPlayer>=state.players.length-1;
+ state.dirtyPlayer=false;
+}
+function selectPlayer(i){
+ if(!askDiscard("dirtyPlayer"))return;
+ if(i<0||i>=state.players.length)return;
+ state.selectedPlayer=i;fillPlayerForm(state.players[i]);renderPlayerList();updateButtons();
+}
+function applyPlayer(){
+ if(state.selectedPlayer<0)return;
+ const p=state.players[state.selectedPlayer],draft={...p},form=$("playerForm");
+ for(const inp of form.querySelectorAll("[data-key]")){
+  if(inp.dataset.key==="Sequence:2")continue;
+  const f=PLAYER_SCHEMA.find(x=>x.key===inp.dataset.key);let v=inp.value;
+  if(f?.type!=="ascii"){
+   v=Number(v);
+   const min=f?.type==="uint_plus_100"?100:0;
+   const max=f?.type==="uint_plus_100"?355:(f?.size===2?65535:255);
+   if(!Number.isInteger(v)||v<min||v>max){throw new Error(`${inp.dataset.key} must be an integer from ${min} to ${max}.`);}
+  }
+  draft[inp.dataset.key]=v;
+ }
+ const used=String(draft["LastName:ascii"]).length+String(draft["FirstName:ascii"]).length+2;
+ if(p._maxNameBytes!=null&&used>p._maxNameBytes)throw new Error(`This player's name uses ${used} bytes but only ${p._maxNameBytes} are allocated in the ROM. Shorten the name.`);
+ pushHistory();Object.assign(p,draft);state.dirtyPlayer=false;renderAll();message("success",`Applied changes to ${playerLabel(p)} in the working roster. The ROM has not been downloaded yet.`);
+}
+function renderTeams(){
+ const sel=$("teamSelect");sel.innerHTML=state.teams.map((t,i)=>`<option value="${i}">${esc(t.label)}</option>`).join("");
+ sel.disabled=!state.teams.length;
+ if(state.selectedTeam>=0&&state.teams[state.selectedTeam])sel.value=state.selectedTeam;
+ fillTeam();
+}
+function fillTeam(){
+ const t=state.teams[state.selectedTeam];$("teamFieldset").disabled=!t;
+ if(!t)return;
+ $("teamMeta").textContent=`Pointer block 0x${t.blockOffset.toString(16).toUpperCase()}`;
+ $("teamFields").innerHTML=TEAM_FIELDS.map(k=>`<label>${esc(k)}<input data-team="${k}" type="text" value="${esc(t.fields[k])}"></label>`).join("");
+ $("teamBytes").innerHTML=t.bytes.map((v,i)=>`<label>Byte ${i}<input data-byte="${i}" type="number" min="0" max="255" value="${v}"></label>`).join("");
+ state.dirtyTeam=false;
+}
+function applyTeam(){
+ const t=state.teams[state.selectedTeam];if(!t)return;
+ const fields={...t.fields},bytes=[...t.bytes];
+ $("teamFields").querySelectorAll("[data-team]").forEach(x=>fields[x.dataset.team]=x.value);
+ $("teamBytes").querySelectorAll("[data-byte]").forEach(x=>bytes[Number(x.dataset.byte)]=Number(x.value));
+ if(bytes.some(v=>!Number.isInteger(v)||v<0||v>255))throw new Error("Team bytes must be integers from 0 to 255.");
+ pushHistory();t.fields=fields;t.bytes=bytes;t.label=`#${t.index+1} ${t.fields.City} ${t.fields.Name1}`.trim();
+ state.dirtyTeam=false;renderTeams();message("success",`Applied team changes to ${t.label}.`);
+}
+function renderSequences(){
+ const sel=$("sequenceSelect");sel.innerHTML=state.blocks.map((b,i)=>`<option value="${i}">${esc(b.label)}</option>`).join("");
+ sel.disabled=!state.blocks.length;
+ if(state.selectedBlock>=0&&state.blocks[state.selectedBlock])sel.value=state.selectedBlock;
+ fillSequence();
+}
+function fillSequence(){
+ const b=state.blocks[state.selectedBlock];$("sequenceFieldset").disabled=!b;
+ if(!b)return;
+ $("sequenceMeta").textContent=`ROM range 0x${b.startOffset.toString(16).toUpperCase()}–0x${b.endOffset.toString(16).toUpperCase()} · ${b.entries.length} slots`;
+ $("sequenceSlots").innerHTML=b.entries.map((entry,i)=>{
+   const opts=state.players.map(p=>`<option value="${Number(p["Sequence:2"])}" ${Number(p["Sequence:2"])===entry.value?"selected":""}>${esc(playerLabel(p))} [${esc(p["Sequence:2"])}]</option>`).join("");
+   return `<label><span>Slot ${i+1} <small>0x${entry.offset.toString(16).toUpperCase()}</small></span><select data-slot="${i}">${opts}</select></label>`;
+ }).join("");
+ state.dirtySequence=false;
+}
+function applySequence(){
+ const b=state.blocks[state.selectedBlock];if(!b)return;
+ const values=b.entries.map(x=>x.value);
+ $("sequenceSlots").querySelectorAll("[data-slot]").forEach(x=>values[Number(x.dataset.slot)]=Number(x.value));
+ if(values.some(v=>!Number.isInteger(v)||v<0||v>=470))throw new Error("Every roster slot must reference a player Sequence ID from 0 to 469.");
+ pushHistory();b.entries.forEach((x,i)=>x.value=values[i]);
+ state.dirtySequence=false;fillSequence();message("success",`Applied ${b.entries.length} roster slot changes to ${b.label}.`);
+}
+function renderAll(){
+ renderPlayerList();renderTeams();renderSequences();updateButtons();
+ if(state.selectedPlayer>=0&&state.players[state.selectedPlayer])fillPlayerForm(state.players[state.selectedPlayer]);
+}
+function attachRomMetadata(imported){
+ const map=new Map(state.players.map(p=>[Number(p["Sequence:2"]),p]));
+ for(const p of imported){
+  const base=map.get(Number(p["Sequence:2"]));
+  if(base){
+   for(const f of PLAYER_SCHEMA)if(!Object.prototype.hasOwnProperty.call(p,f.key))p[f.key]=base[f.key];
+   p._romStart=base._romStart;p._romEnd=base._romEnd;p._nameStart=base._nameStart;p._maxNameBytes=base._maxNameBytes;
+  }
+ }
+ return imported;
+}
+$("romInput").addEventListener("change",async e=>{
+ const file=e.target.files?.[0];if(!file)return;
+ try{
+  const bytes=new Uint8Array(await file.arrayBuffer());validateGenesisRom(bytes);
+  const players=parseRosterFromRom(bytes),teams=parseTeamsFromRom(bytes),blocks=parseRosterSequenceBlocks(bytes);
+  state.rom=bytes;state.romName=file.name;state.players=players;state.teams=teams;state.blocks=blocks;
+  state.selectedPlayer=0;state.selectedTeam=0;state.selectedBlock=0;
+  state.history=[];state.future=[];state.dirtyPlayer=state.dirtyTeam=state.dirtySequence=false;
+  $("romFileName").textContent=`${file.name} · ${bytes.length.toLocaleString()} bytes`;
+  renderAll();selectPlayer(0);message("success",`Loaded ${file.name}: extracted ${players.length} players, ${teams.length} teams and ${blocks.length} sequence runs.`);
+ }catch(err){message("error",err.message);}
+ finally{e.target.value="";}
+});
+$("extractInput").addEventListener("change",async e=>{
+ const file=e.target.files?.[0];if(!file)return;
+ try{
+  const bytes=new Uint8Array(await file.arrayBuffer());validateGenesisRom(bytes);
+  const players=parseRosterFromRom(bytes);state.extractCsv=exportRosterToCsv(players);
+  $("extractFileName").textContent=`${file.name} · ${players.length} players ready`;
+  $("extractBtn").disabled=false;message("success",`Extracted ${players.length} players from ${file.name}. Download the CSV when ready.`);
+ }catch(err){state.extractCsv=null;$("extractBtn").disabled=true;message("error",err.message);}
+ finally{e.target.value="";}
+});
+$("extractBtn").addEventListener("click",()=>{if(state.extractCsv)download(state.extractCsv,"nba_live_96_extracted_roster.csv","text/csv;charset=utf-8");});
+$("csvInput").addEventListener("change",async e=>{
+ const file=e.target.files?.[0];if(!file)return;
+ try{
+  const imported=parseRosterFromCsv(await file.text());
+  if(imported.length!==470)throw new Error(`This is a ${imported.length}-row CSV. A complete ROM roster needs 470 player rows.`);
+  if(state.rom)attachRomMetadata(imported);
+  const seqs=new Set(imported.map(p=>Number(p["Sequence:2"])));
+  if(seqs.size!==470)throw new Error("CSV contains duplicate or missing Sequence IDs.");
+  pushHistory();state.players=imported;state.selectedPlayer=0;
+  $("csvFileName").textContent=`${file.name} · ${imported.length} players`;
+  renderAll();selectPlayer(0);message("success",`Imported ${imported.length} player records from ${file.name}.`);
+ }catch(err){message("error",err.message);}
+ finally{e.target.value="";}
+});
+$("exportCsvBtn").addEventListener("click",()=>download(exportRosterToCsv(state.players),"nba_live_96_roster.csv","text/csv;charset=utf-8"));
+$("exportXlsBtn").addEventListener("click",()=>download(exportRosterToXls(state.players),"nba_live_96_roster.xls","application/vnd.ms-excel;charset=utf-8"));
+$("exportPlayerBtn").addEventListener("click",()=>{
+ const p=state.players[state.selectedPlayer];if(!p)return;
+ const clean={};for(const f of PLAYER_SCHEMA)clean[f.key]=p[f.key]??"";
+ download(JSON.stringify(clean,null,2),`player_${p["Sequence:2"]}_${(p["LastName:ascii"]||"player").replace(/[^a-z0-9_-]/gi,"_")}.json`,"application/json");
+});
+$("playerJsonInput").addEventListener("change",async e=>{
+ const file=e.target.files?.[0];if(!file)return;
+ try{
+  const obj=JSON.parse(await file.text());if(!obj||typeof obj!=="object")throw new Error("JSON must contain one player object.");
+  const seq=Number(obj["Sequence:2"]);const idx=state.players.findIndex(p=>Number(p["Sequence:2"])===seq);
+  if(idx<0)throw new Error("No player with that Sequence ID exists in the loaded roster.");
+  pushHistory();const old=state.players[idx];
+  for(const f of PLAYER_SCHEMA)if(Object.prototype.hasOwnProperty.call(obj,f.key))old[f.key]=obj[f.key];
+  state.selectedPlayer=idx;renderAll();selectPlayer(idx);message("success",`Imported player data into Sequence ${seq}.`);
+ }catch(err){message("error",err.message);}
+ finally{e.target.value="";}
+});
+$("buildBtn").addEventListener("click",()=>{
+ try{
+  if(!state.rom)throw new Error("Load a source ROM first.");
+  if(state.players.length!==470)throw new Error("The roster must contain exactly 470 players.");
+  const t=applyTeamsToRom(state.rom,state.teams,{strictStringLength:true});if(!t.ok)throw new Error(t.errors.join("\n"));
+  const s=applyRosterSequenceBlocksToRom(t.rom,state.blocks);if(!s.ok)throw new Error(s.errors.join("\n"));
+  const r=applyRosterCsvToRom(s.rom,state.players,{strictNameLength:true,requireFullRoster:true});if(!r.ok)throw new Error(r.errors.join("\n"));
+  const name=(state.romName||"NBA_Live_96.bin").replace(/\.[^.]+$/,"")+"_edited.bin";
+  download(r.rom,name,"application/octet-stream");
+  message("success",[`Built ${name}.`,`New Genesis checksum: 0x${r.checksum.toString(16).padStart(4,"0")}.`,"Test the ROM in an emulator before treating it as verified."]);
+ }catch(err){message("error",err.message);}
+});
+$("searchInput").addEventListener("input",renderPlayerList);
+$("clearSearch").addEventListener("click",()=>{$("searchInput").value="";renderPlayerList();});
+$("playerList").addEventListener("click",e=>{const b=e.target.closest("[data-player]");if(b)selectPlayer(Number(b.dataset.player));});
+$("rosterTable").addEventListener("click",e=>{const b=e.target.closest("[data-edit]");if(b)selectPlayer(Number(b.dataset.edit));});
+$("prevPlayer").addEventListener("click",()=>selectPlayer(state.selectedPlayer-1));
+$("nextPlayer").addEventListener("click",()=>selectPlayer(state.selectedPlayer+1));
+$("playerForm").addEventListener("input",()=>state.dirtyPlayer=true);
+$("playerForm").addEventListener("submit",e=>{e.preventDefault();try{applyPlayer();}catch(err){message("error",err.message);}});
+$("revertPlayer").addEventListener("click",()=>{if(state.selectedPlayer>=0){state.dirtyPlayer=false;fillPlayerForm(state.players[state.selectedPlayer]);}});
+$("teamSelect").addEventListener("change",()=>{if(!askDiscard("dirtyTeam")){$("teamSelect").value=state.selectedTeam;return;}state.selectedTeam=Number($("teamSelect").value);fillTeam();});
+$("teamForm").addEventListener("input",()=>state.dirtyTeam=true);
+$("teamForm").addEventListener("submit",e=>{e.preventDefault();try{applyTeam();}catch(err){message("error",err.message);}});
+$("revertTeam").addEventListener("click",()=>{state.dirtyTeam=false;fillTeam();});
+$("sequenceSelect").addEventListener("change",()=>{if(!askDiscard("dirtySequence")){$("sequenceSelect").value=state.selectedBlock;return;}state.selectedBlock=Number($("sequenceSelect").value);fillSequence();});
+$("sequenceForm").addEventListener("change",()=>state.dirtySequence=true);
+$("sequenceForm").addEventListener("submit",e=>{e.preventDefault();try{applySequence();}catch(err){message("error",err.message);}});
+$("revertSequence").addEventListener("click",()=>{state.dirtySequence=false;fillSequence();});
+$("undoBtn").addEventListener("click",()=>{if(!state.history.length)return;state.future.push(snapshot());restoreSnapshot(state.history.pop());});
+$("redoBtn").addEventListener("click",()=>{if(!state.future.length)return;state.history.push(snapshot());restoreSnapshot(state.future.pop());});
+makeAdvancedFields();updateButtons();
+window.addEventListener("beforeunload",e=>{
+ if(state.dirtyPlayer||state.dirtyTeam||state.dirtySequence){e.preventDefault();e.returnValue="";}
+});
+</script>
 </body>
 </html>
