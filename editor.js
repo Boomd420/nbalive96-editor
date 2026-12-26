@@ -1,3 +1,4 @@
+
 /**
  * NBA Live '96 Genesis editor core.
  * ROM layout values are based on the supplied 2 MB ROM and original editor data.
@@ -42,6 +43,7 @@ const schemaRows = [
 export const PLAYER_SCHEMA = schemaRows.map(([key,size,type]) => ({
   key, name:key.split(":")[0], size, type
 }));
+
 export const TEAM_BLOCK_OFFSETS = [
   0x09BCEC,0x09BD2C,0x09BD6C,0x09BDCA,0x09BE0A,0x09BE52,0x09BEA6,
   0x09BF02,0x09BF4A,0x09BFAC,0x09BFEE,0x09C034,0x09C09C,0x09C0E0,
@@ -49,6 +51,7 @@ export const TEAM_BLOCK_OFFSETS = [
   0x09C350,0x09C39A,0x09C3E0,0x09C436,0x09C47C,0x09C4BE,0x09C504,
   0x09C54C,0x09C590,0x09C5E2,0x09C62E,0x09C666,0x09C69E,0x09C6D6
 ];
+
 export const TEAM_FIELDS = ["Name1","City","Stadium","Location","Name2"];
 export const TEAM_BYTE_COUNT = 11;
 export const TEAM_BYTE_RELATIVE_OFFSET = 26;
@@ -59,15 +62,32 @@ function assertRange(buf, offset, length, what="ROM data") {
     throw new Error(`${what} is outside the ROM at 0x${Number(offset).toString(16)}.`);
   }
 }
-function readU16(buf,o) { assertRange(buf,o,2); return (buf[o]<<8)|buf[o+1]; }
-function writeU16(buf,o,v) { assertRange(buf,o,2); buf[o]=(v>>>8)&255; buf[o+1]=v&255; }
-function readU32(buf,o) { assertRange(buf,o,4); return ((buf[o]*0x1000000)+(buf[o+1]<<16)+(buf[o+2]<<8)+buf[o+3])>>>0; }
+
+function readU16(buf,o) {
+  assertRange(buf,o,2);
+  return (buf[o]<<8)|buf[o+1];
+}
+
+function writeU16(buf,o,v) {
+  assertRange(buf,o,2);
+  buf[o]=(v>>>8)&255;
+  buf[o+1]=v&255;
+}
+
+function readU32(buf,o) {
+  assertRange(buf,o,4);
+  return ((buf[o]*0x1000000)+(buf[o+1]<<16)+(buf[o+2]<<8)+buf[o+3])>>>0;
+}
+
 function readCString(buf,o) {
   assertRange(buf,o,1,"String pointer");
-  let e=o; while(e<buf.length && buf[e]!==0) e++;
-  let s=""; for(let i=o;i<e;i++) s+=String.fromCharCode(buf[i]);
+  let e=o;
+  while(e<buf.length && buf[e]!==0) e++;
+  let s="";
+  for(let i=o;i<e;i++) s+=String.fromCharCode(buf[i]);
   return {value:s,nextOffset:e<buf.length?e+1:e};
 }
+
 function latin1Bytes(value) {
   const s=String(value??"");
   const out=new Uint8Array(s.length+1);
@@ -79,7 +99,10 @@ function latin1Bytes(value) {
   out[s.length]=0;
   return out;
 }
-function cloneBytes(bytes) { return new Uint8Array(bytes); }
+
+function cloneBytes(bytes) {
+  return new Uint8Array(bytes);
+}
 
 export function validateGenesisRom(bytes) {
   if (!(bytes instanceof Uint8Array)) throw new Error("Please load a binary ROM file.");
@@ -97,6 +120,7 @@ export function calculateGenesisChecksum(romBytes) {
   for(let i=CHECKSUM_START_OFFSET;i<limit;i+=2) sum=(sum+readU16(romBytes,i))&0xFFFF;
   return sum;
 }
+
 export function updateGenesisChecksum(romBytes) {
   const copy=cloneBytes(romBytes);
   const checksum=calculateGenesisChecksum(copy);
@@ -105,9 +129,11 @@ export function updateGenesisChecksum(romBytes) {
 }
 
 const FIXED_PLAYER_BYTES=PLAYER_SCHEMA.filter(f=>f.type!=="ascii").reduce((n,f)=>n+f.size,0);
+
 export function parseRosterFromRom(romBytes) {
   validateGenesisRom(romBytes);
   if(FIXED_PLAYER_BYTES!==100) throw new Error(`Internal schema error: expected 100 fixed player bytes, got ${FIXED_PLAYER_BYTES}.`);
+
   const ptrs=[];
   for(let i=0;i<PLAYER_COUNT;i++) {
     const ptr=readU32(romBytes,POINTER_TABLE_OFFSET+i*4);
@@ -115,10 +141,12 @@ export function parseRosterFromRom(romBytes) {
     if(i && ptr<=ptrs[i-1]) throw new Error(`Player pointer table is not strictly increasing at player ${i}.`);
     ptrs.push(ptr);
   }
+
   const players=[];
   for(let seq=0;seq<PLAYER_COUNT;seq++) {
     let cursor=ptrs[seq];
     const rec={_romStart:cursor,_romEnd:null,_maxNameBytes:null,_source:"rom"};
+
     for(const field of PLAYER_SCHEMA) {
       if(field.type==="ascii") {
         if(field.key==="LastName:ascii") rec._nameStart=cursor;
@@ -130,21 +158,26 @@ export function parseRosterFromRom(romBytes) {
         const raw=romBytes[cursor++];
         rec[field.key]=field.type==="uint_plus_100"?raw+100:raw;
       } else {
-        rec[field.key]=readU16(romBytes,cursor); cursor+=2;
+        rec[field.key]=readU16(romBytes,cursor);
+        cursor+=2;
       }
     }
+
     rec._romEnd=cursor;
     const next=seq<PLAYER_COUNT-1?ptrs[seq+1]:cursor;
     rec._maxNameBytes=Math.max(0,next-rec._nameStart);
     if(cursor>next) throw new Error(`Player ${seq} record overlaps the next player record.`);
     players.push(rec);
   }
+
   return players;
 }
 
 function csvParse(text) {
-  const rows=[]; let row=[],field="",quoted=false;
+  const rows=[];
+  let row=[],field="",quoted=false;
   text=String(text??"").replace(/^\uFEFF/,"");
+
   for(let i=0;i<text.length;i++) {
     const ch=text[i];
     if(quoted) {
@@ -156,10 +189,12 @@ function csvParse(text) {
     else if(ch==="\n") {row.push(field.replace(/\r$/,""));rows.push(row);row=[];field="";}
     else field+=ch;
   }
+
   if(quoted) throw new Error("CSV contains an unterminated quoted field.");
   if(field.length||row.length) {row.push(field.replace(/\r$/,""));rows.push(row);}
   return rows.filter(r=>r.some(c=>String(c).trim()!==""));
 }
+
 const HEADER_ALIASES = new Map([
   ["lastname","LastName:ascii"],["last name","LastName:ascii"],["last_name","LastName:ascii"],
   ["firstname","FirstName:ascii"],["first name","FirstName:ascii"],["first_name","FirstName:ascii"],
@@ -168,35 +203,42 @@ const HEADER_ALIASES = new Map([
   ["overall","Overall:1"],["ova","Overall:1"],["position","Position:1"],
   ["height","Height:1"],["weight","Weight:1"],["freethrowattempts","reeThrowAttempts:2"],["free throw attempts","reeThrowAttempts:2"]
 ]);
+
 function canonicalHeader(h) {
   const s=String(h??"").trim();
   const exact=PLAYER_SCHEMA.find(f=>f.key.toLowerCase()===s.toLowerCase());
   if(exact) return exact.key;
   return HEADER_ALIASES.get(s.toLowerCase())||null;
 }
+
 export function parseRosterFromCsv(csvText) {
   const rows=csvParse(csvText);
   if(rows.length<2) throw new Error("CSV must contain a header and at least one player row.");
+
   const usedHeaders=new Set();
   const headers=rows[0].map(raw=>{
     const text=String(raw??"").trim();
     let key=canonicalHeader(text);
-    // The legacy DejFatman CSV repeats "?:1" for every unmapped byte.
-    // Assign those duplicate labels to the remaining unknown schema fields in order.
+
     if(text==="?:1" && usedHeaders.has(key)) {
       key=PLAYER_SCHEMA.find(f=>f.key.startsWith("?:1")&&!usedHeaders.has(f.key))?.key??null;
     }
+
     if(key) usedHeaders.add(key);
     return key;
   });
+
   if(!headers.includes("Sequence:2")) throw new Error('CSV needs a Sequence column (for example "Sequence:2" or "Seq").');
+
   const players=[];
   for(let r=1;r<rows.length;r++) {
-    const cells=rows[r], rec={_source:"csv"};
-    headers.forEach((key,c) => {
+    const cells=rows[r],rec={_source:"csv"};
+
+    headers.forEach((key,c)=>{
       if(!key) return;
       const raw=cells[c]??"";
       const f=PLAYER_SCHEMA.find(x=>x.key===key);
+
       if(f?.type==="ascii") rec[key]=raw;
       else if(raw.trim()==="") rec[key]=0;
       else {
@@ -205,141 +247,344 @@ export function parseRosterFromCsv(csvText) {
         rec[key]=n;
       }
     });
-    for(const f of PLAYER_SCHEMA) if(!(f.key in rec)) rec[f.key]=f.type==="ascii"?"":0;
+
+    const seq=Number(rec["Sequence:2"]);
+    if(!Number.isInteger(seq)||seq<0||seq>=PLAYER_COUNT) throw new Error(`Row ${r+1}: Sequence must be an integer from 0 to 469.`);
     players.push(rec);
   }
+
   return players;
 }
 
-function csvEscape(v) {
+function csvCell(v) {
   const s=String(v??"");
   return /[",\r\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s;
 }
+
 export function exportRosterToCsv(players) {
-  const header=PLAYER_SCHEMA.map(f=>f.key);
-  return [header.join(","),...players.map(p=>header.map(k=>csvEscape(p[k])).join(","))].join("\r\n");
+  const headers=PLAYER_SCHEMA.map(f=>f.key);
+  return [headers.join(","),...players.map(p=>headers.map(h=>csvCell(p[h])).join(","))].join("\r\n");
 }
+
 export function exportRosterToXls(players) {
-  const header=PLAYER_SCHEMA.map(f=>f.key);
-  const rows=[header,...players.map(p=>header.map(k=>p[k]??""))];
-  const xml=rows.map(r=>`<Row>${r.map(v=>`<Cell><Data ss:Type="${typeof v==="number"?"Number":"String"}">${String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}</Data></Cell>`).join("")}</Row>`).join("");
-  return `<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Roster"><Table>${xml}</Table></Worksheet></Workbook>`;
-}
+  const esc=v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  const headers=PLAYER_SCHEMA.map(f=>f.key);
 
-function readTeamString(rom,ptr) {
-  if(ptr===0 || ptr>=rom.length) return "";
-  return readCString(rom,ptr).value;
-}
-export function parseTeamsFromRom(romBytes) {
-  validateGenesisRom(romBytes);
-  const teams=TEAM_BLOCK_OFFSETS.map((blockOffset,index)=>{
-    assertRange(romBytes,blockOffset,37,`Team block ${index}`);
-    const ptrs=[];
-    for(let i=0;i<5;i++) ptrs.push(readU32(romBytes,blockOffset+i*4));
-    const fields={};
-    TEAM_FIELDS.forEach((k,i)=>fields[k]=readTeamString(romBytes,ptrs[i]));
-    const bytes=Array.from(romBytes.subarray(blockOffset+TEAM_BYTE_RELATIVE_OFFSET,blockOffset+TEAM_BYTE_RELATIVE_OFFSET+TEAM_BYTE_COUNT));
-    return {index,blockOffset,ptrs,fields,bytes,label:`#${index+1} ${fields.City} ${fields.Name1}`.trim()};
-  });
-  return teams;
-}
-export function applyTeamsToRom(romBytes,teams,{strictStringLength=true}={}) {
-  const out=cloneBytes(romBytes),errors=[];
-  if(teams.length!==TEAM_BLOCK_OFFSETS.length) errors.push(`Expected ${TEAM_BLOCK_OFFSETS.length} team records; received ${teams.length}.`);
-  for(const team of teams) {
-    for(let i=0;i<TEAM_FIELDS.length;i++) {
-      const key=TEAM_FIELDS[i],ptr=team.ptrs[i],old=readCString(romBytes,ptr).value;
-      const bytes=latin1Bytes(team.fields[key]??"");
-      const capacity=old.length+1;
-      if(strictStringLength && bytes.length>capacity) {errors.push(`${team.label}: ${key} needs ${bytes.length} bytes; allocation is ${capacity}.`);continue;}
-      if(bytes.length<=capacity) {
-        out.fill(0,ptr,ptr+capacity);out.set(bytes,ptr);
-      }
-    }
-    if(team.bytes.length!==TEAM_BYTE_COUNT) {errors.push(`${team.label}: expected ${TEAM_BYTE_COUNT} raw bytes.`);continue;}
-    team.bytes.forEach((v,i)=>{
-      if(!Number.isInteger(v)||v<0||v>255) errors.push(`${team.label}: raw byte ${i} is invalid.`);
-      else out[team.blockOffset+TEAM_BYTE_RELATIVE_OFFSET+i]=v;
-    });
-  }
-  if(errors.length) return {ok:false,errors};
-  const result=updateGenesisChecksum(out);
-  return {ok:true,rom:result.rom,checksum:result.checksum,errors:[]};
-}
+  let xml='<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Roster"><Table><Row>';
 
-export function parseRosterSequenceBlocks(romBytes) {
-  validateGenesisRom(romBytes);
-  const blocks=[];let entries=[],start=ROSTER_SEQ_START_OFFSET;
-  for(let o=ROSTER_SEQ_START_OFFSET;o+1<ROSTER_SEQ_MAX_OFFSET;o+=2) {
-    const value=readU16(romBytes,o);
-    if(value===ROSTER_SEQ_SENTINEL) {
-      if(entries.length) blocks.push({index:blocks.length,startOffset:start,endOffset:o,entries,label:`Sequence run ${blocks.length+1} (${entries.length} slots)`});
-      entries=[];start=o+2;
-    } else {
-      if(value>=PLAYER_COUNT) throw new Error(`Invalid roster sequence value ${value} at 0x${o.toString(16)}.`);
-      entries.push({offset:o,value});
-    }
-  }
-  if(entries.length) blocks.push({index:blocks.length,startOffset:start,endOffset:ROSTER_SEQ_MAX_OFFSET,entries,label:`Sequence run ${blocks.length+1} (${entries.length} slots)`});
-  return blocks;
-}
-export function applyRosterSequenceBlocksToRom(romBytes,blocks) {
-  const out=cloneBytes(romBytes),errors=[];
-  for(const block of blocks) {
-    for(const entry of block.entries) {
-      if(!Number.isInteger(entry.value)||entry.value<0||entry.value>=PLAYER_COUNT) errors.push(`${block.label}: invalid player ID ${entry.value}.`);
-      else writeU16(out,entry.offset,entry.value);
-    }
-  }
-  if(errors.length) return {ok:false,errors};
-  const result=updateGenesisChecksum(out);
-  return {ok:true,rom:result.rom,checksum:result.checksum,errors:[]};
-}
+  for(const h of headers) xml+=`<Cell><Data ss:Type="String">${esc(h)}</Data></Cell>`;
+  xml+="</Row>";
 
-export function applyRosterCsvToRom(romBytes,players,{strictNameLength=true,requireFullRoster=true}={}) {
-  const errors=[];
-  if(requireFullRoster && players.length!==PLAYER_COUNT) errors.push(`Expected ${PLAYER_COUNT} players; received ${players.length}.`);
-  const bySeq=new Map();
   for(const p of players) {
+    xml+="<Row>";
+    for(const f of PLAYER_SCHEMA) {
+      const v=p[f.key]??"";
+      xml+=`<Cell><Data ss:Type="${f.type==="ascii"?"String":"Number"}">${esc(v)}</Data></Cell>`;
+    }
+    xml+="</Row>";
+  }
+
+  return xml+"</Table></Worksheet></Workbook>";
+}
+
+export function applyRosterCsvToRom(baseRomBytes,csvPlayers,options={}) {
+  const opts={strictNameLength:true,requireFullRoster:true,...options};
+  const errors=[],warnings=[];
+  let base;
+
+  try {
+    base=parseRosterFromRom(baseRomBytes);
+  } catch(e) {
+    return {ok:false,errors:[e.message],warnings,rom:null,checksum:null};
+  }
+
+  if(!Array.isArray(csvPlayers)||!csvPlayers.length) return {ok:false,errors:["No roster rows were supplied."],warnings,rom:null,checksum:null};
+
+  if(opts.requireFullRoster && csvPlayers.length!==PLAYER_COUNT) errors.push(`A complete ROM rebuild requires exactly ${PLAYER_COUNT} player rows; received ${csvPlayers.length}.`);
+
+  const bySeq=new Map();
+  for(const p of csvPlayers) {
     const seq=Number(p["Sequence:2"]);
-    if(!Number.isInteger(seq)||seq<0||seq>=PLAYER_COUNT) errors.push(`Invalid Sequence ID "${p["Sequence:2"]}".`);
-    else if(bySeq.has(seq)) errors.push(`Duplicate Sequence ID ${seq}.`);
+    if(!Number.isInteger(seq)||seq<0||seq>=PLAYER_COUNT) {errors.push(`Invalid Sequence ID: ${p["Sequence:2"]}`);continue;}
+    if(bySeq.has(seq)) errors.push(`Duplicate Sequence ID ${seq}.`);
     else bySeq.set(seq,p);
   }
-  if(requireFullRoster) for(let i=0;i<PLAYER_COUNT;i++) if(!bySeq.has(i)) errors.push(`Missing Sequence ID ${i}.`);
-  if(errors.length) return {ok:false,errors};
 
-  const out=cloneBytes(romBytes);
-  const original=parseRosterFromRom(romBytes);
-  for(let seq=0;seq<PLAYER_COUNT;seq++) {
-    const p=bySeq.get(seq);
-    if(!p) continue;
-    const base=original[seq];
-    let cursor=base._romStart;
-    for(const field of PLAYER_SCHEMA) {
-      if(field.type==="ascii") {
-        const bytes=latin1Bytes(p[field.key]??"");
-        const old=field.key==="LastName:ascii"?base._nameStart:cursor;
-        const next=field.key==="LastName:ascii"?base._nameStart+base._maxNameBytes:base._romEnd;
-        const capacity=next-old;
-        if(strictNameLength && bytes.length>capacity) {
-          errors.push(`Sequence ${seq} ${field.key}: needs ${bytes.length} bytes; allocation is ${capacity}.`);
-          continue;
+  if(opts.requireFullRoster) {
+    for(let i=0;i<PLAYER_COUNT;i++) if(!bySeq.has(i)) errors.push(`Missing player Sequence ID ${i}.`);
+  }
+
+  if(errors.length) return {ok:false,errors,warnings,rom:null,checksum:null};
+
+  const copy=cloneBytes(baseRomBytes);
+
+  for(const [seq,p] of bySeq) {
+    const original=base[seq];
+    let cursor=original._romStart;
+
+    for(const f of PLAYER_SCHEMA) {
+      if(f.type==="ascii") {
+        if(f.key==="LastName:ascii") {
+          let last=Object.prototype.hasOwnProperty.call(p,f.key)?p[f.key]:original[f.key];
+          let first=Object.prototype.hasOwnProperty.call(p,"FirstName:ascii")?p["FirstName:ascii"]:original["FirstName:ascii"];
+          let a,b;
+
+          try {
+            a=latin1Bytes(last);
+            b=latin1Bytes(first);
+          } catch(e) {
+            errors.push(`Player ${seq}: ${e.message}`);
+            break;
+          }
+
+          const used=a.length+b.length;
+          if(used>original._maxNameBytes) {
+            const msg=`Seq ${seq} (${first} ${last}): name needs ${used} bytes including terminators; only ${original._maxNameBytes} bytes are allocated. Shorten the name.`;
+            if(opts.strictNameLength) {errors.push(msg);break;}
+            else warnings.push(msg);
+          }
+
+          assertRange(copy,cursor,Math.min(used,original._maxNameBytes),`Player ${seq} name`);
+          if(used<=original._maxNameBytes) {
+            copy.set(a,cursor);
+            copy.set(b,cursor+a.length);
+          }
+          cursor+=used;
         }
-        if(bytes.length<=capacity) {out.fill(0,old,old+capacity);out.set(bytes,old);}
-        cursor=old+bytes.length;
-      } else if(field.size===1) {
-        const value=Number(p[field.key]??0),raw=field.type==="uint_plus_100"?value-100:value;
-        if(!Number.isInteger(raw)||raw<0||raw>255) errors.push(`Sequence ${seq} ${field.key} must encode as a byte from 0 to 255.`);
-        else out[cursor++]=raw;
       } else {
-        const value=Number(p[field.key]??0);
-        if(!Number.isInteger(value)||value<0||value>65535) errors.push(`Sequence ${seq} ${field.key} must be a 16-bit unsigned integer.`);
-        else {writeU16(out,cursor,value);cursor+=2;}
+        const raw=Object.prototype.hasOwnProperty.call(p,f.key)?p[f.key]:original[f.key];
+        let val=Number(raw);
+
+        if(!Number.isFinite(val)||!Number.isInteger(val)) {
+          errors.push(`Seq ${seq}: ${f.key} must be an integer.`);
+          break;
+        }
+
+        if(f.type==="uint_plus_100") val-=100;
+        const max=f.size===1?255:65535;
+
+        if(val<0||val>max) {
+          errors.push(`Seq ${seq}: ${f.key} value ${raw} is outside its ROM range.`);
+          break;
+        }
+
+        if(f.size===1) {
+          assertRange(copy,cursor,1);
+          copy[cursor++]=val;
+        } else {
+          writeU16(copy,cursor,val);
+          cursor+=2;
+        }
       }
     }
   }
-  if(errors.length) return {ok:false,errors};
-  const result=updateGenesisChecksum(out);
-  return {ok:true,rom:result.rom,checksum:result.checksum,errors:[]};
+
+  if(errors.length) return {ok:false,errors,warnings,rom:null,checksum:null};
+
+  const result=updateGenesisChecksum(copy);
+  return {ok:true,errors,warnings,rom:result.rom,checksum:result.checksum};
+}
+
+function printableTeamByte(b) {
+  return (b>=0x20&&b<=0x7e)||b===0||b===0xff;
+}
+
+export function parseTeamsFromRom(romBytes) {
+  validateGenesisRom(romBytes);
+  const teams=[];
+
+  TEAM_BLOCK_OFFSETS.forEach((blockOffset,index)=>{
+    assertRange(romBytes,blockOffset,20,`Team ${index+1} pointer block`);
+    const pointers=Array.from({length:5},(_,i)=>readU32(romBytes,blockOffset+i*4));
+
+    for(const ptr of pointers) {
+      if(ptr>=romBytes.length) throw new Error(`Team ${index+1} contains an invalid string pointer 0x${ptr.toString(16)}.`);
+    }
+
+    const unique=[...new Set(pointers)].sort((a,b)=>a-b);
+    const start=unique[0];
+    let end=start;
+
+    while(end<romBytes.length&&printableTeamByte(romBytes[end])) end++;
+
+    const fields={},fieldMeta={};
+
+    TEAM_FIELDS.forEach((name,i)=>{
+      const addr=pointers[i],parsed=readCString(romBytes,addr);
+      const next=unique.find(x=>x>addr);
+      const maxBytes=Math.max(1,(next??end)-addr);
+
+      fields[name]=parsed.value;
+      fieldMeta[name]={
+        address:addr,
+        currentBytes:parsed.value.length+1,
+        maxBytes,
+        sharedWith:TEAM_FIELDS.filter((_,j)=>j!==i&&pointers[j]===addr)
+      };
+    });
+
+    const byteStart=blockOffset+TEAM_BYTE_RELATIVE_OFFSET;
+    assertRange(romBytes,byteStart,TEAM_BYTE_COUNT,`Team ${index+1} metadata bytes`);
+    const bytes=Array.from(romBytes.subarray(byteStart,byteStart+TEAM_BYTE_COUNT));
+
+    teams.push({
+      index,
+      label:`#${index+1} ${fields.City} ${fields.Name1}`.trim(),
+      blockOffset,
+      pointers,
+      fields,
+      fieldMeta,
+      bytes
+    });
+  });
+
+  return teams;
+}
+
+export function applyTeamsToRom(baseRomBytes,teams,options={}) {
+  const strict=options.strictStringLength!==false;
+  const copy=cloneBytes(baseRomBytes),errors=[],warnings=[];
+
+  for(const team of teams||[]) {
+    const groups=new Map();
+
+    TEAM_FIELDS.forEach((name,i)=>{
+      const addr=team.pointers?.[i]??team.fieldMeta?.[name]?.address;
+      const meta=team.fieldMeta?.[name];
+
+      if(!Number.isInteger(addr)||addr<0||addr>=copy.length) {
+        errors.push(`${team.label}: invalid ${name} pointer.`);
+        return;
+      }
+
+      const value=String(team.fields?.[name]??"");
+      if(!groups.has(addr)) groups.set(addr,[]);
+      groups.get(addr).push({name,value,maxBytes:meta?.maxBytes??0});
+    });
+
+    for(const [addr,items] of groups) {
+      if(new Set(items.map(x=>x.value)).size>1) {
+        errors.push(`${team.label}: fields sharing pointer 0x${addr.toString(16)} have conflicting text.`);
+        continue;
+      }
+
+      let bytes;
+      try {
+        bytes=latin1Bytes(items[0].value);
+      } catch(e) {
+        errors.push(`${team.label}: ${e.message}`);
+        continue;
+      }
+
+      const max=Math.min(...items.map(x=>x.maxBytes||bytes.length));
+
+      if(bytes.length>max) {
+        const msg=`${team.label} ${items[0].name}: ${bytes.length} bytes required, ${max} available.`;
+        if(strict) errors.push(msg);
+        else warnings.push(msg);
+      } else {
+        copy.set(bytes,addr);
+      }
+    }
+
+    if(Array.isArray(team.bytes)) {
+      if(team.bytes.length!==TEAM_BYTE_COUNT) errors.push(`${team.label}: expected ${TEAM_BYTE_COUNT} raw team bytes.`);
+      else {
+        const start=team.blockOffset+TEAM_BYTE_RELATIVE_OFFSET;
+
+        for(let i=0;i<TEAM_BYTE_COUNT;i++) {
+          const v=Number(team.bytes[i]);
+          if(!Number.isInteger(v)||v<0||v>255) errors.push(`${team.label}: team byte ${i} must be 0–255.`);
+          else copy[start+i]=v;
+        }
+      }
+    }
+  }
+
+  if(errors.length) return {ok:false,errors,warnings,rom:null,checksum:null};
+
+  const result=updateGenesisChecksum(copy);
+  return {ok:true,errors,warnings,rom:result.rom,checksum:result.checksum};
+}
+
+/*
+ * FIX: The previous parser treated every non-sentinel value above 469
+ * as a fatal error. Some ROMs have padding or unrelated data after the
+ * actual sequence runs. Stop parsing at the first non-roster value.
+ */
+export function parseRosterSequenceBlocks(
+  romBytes,
+  startOffset=ROSTER_SEQ_START_OFFSET,
+  maxOffset=ROSTER_SEQ_MAX_OFFSET
+) {
+  assertRange(romBytes,startOffset,maxOffset-startOffset,"Roster sequence table");
+
+  const blocks=[];
+  let cursor=startOffset,entries=[],start=null;
+
+  const flush=end=>{
+    if(entries.length) {
+      const id=blocks.length;
+      blocks.push({
+        id,
+        label:`Sequence block ${id+1} · ${entries.length} slots`,
+        startOffset:start,
+        endOffset:end,
+        entries
+      });
+      entries=[];
+      start=null;
+    }
+  };
+
+  while(cursor+1<maxOffset) {
+    const val=readU16(romBytes,cursor);
+
+    if(val<PLAYER_COUNT) {
+      if(start===null) start=cursor;
+      entries.push({offset:cursor,value:val,isSentinel:false});
+      cursor+=2;
+    } else if(val===ROSTER_SEQ_SENTINEL) {
+      flush(cursor-2);
+      cursor+=2;
+    } else {
+      flush(cursor-2);
+      break;
+    }
+  }
+
+  flush(cursor-2);
+  return blocks;
+}
+
+export function applyRosterSequenceBlocksToRom(baseRomBytes,blocks) {
+  const copy=cloneBytes(baseRomBytes),errors=[],warnings=[];
+
+  for(const block of blocks||[]) {
+    const seen=new Set();
+
+    for(const entry of block.entries||[]) {
+      const v=Number(entry.value);
+
+      if(!Number.isInteger(v)||!(v===ROSTER_SEQ_SENTINEL||(v>=0&&v<PLAYER_COUNT))) {
+        errors.push(`${block.label}: invalid player ID ${entry.value}.`);
+        continue;
+      }
+
+      if(v<PLAYER_COUNT&&seen.has(v)) warnings.push(`${block.label}: player ID ${v} appears more than once.`);
+      if(v<PLAYER_COUNT) seen.add(v);
+
+      if(!Number.isInteger(entry.offset)||entry.offset<ROSTER_SEQ_START_OFFSET||entry.offset+1>=ROSTER_SEQ_MAX_OFFSET) {
+        errors.push(`${block.label}: slot offset is outside the roster sequence table.`);
+        continue;
+      }
+
+      writeU16(copy,entry.offset,v);
+    }
+  }
+
+  if(errors.length) return {ok:false,errors,warnings,rom:null,checksum:null};
+
+  const result=updateGenesisChecksum(copy);
+  return {ok:true,errors,warnings,rom:result.rom,checksum:result.checksum};
 }
