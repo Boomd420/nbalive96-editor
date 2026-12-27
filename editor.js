@@ -10,8 +10,12 @@ export const PLAYER_COUNT = 470;
 export const CHECKSUM_OFFSET = 0x018E;
 export const CHECKSUM_START_OFFSET = 0x0200;
 export const ROSTER_SEQ_START_OFFSET = 0x09B60E;
-export const ROSTER_SEQ_MAX_OFFSET = 0x09BD00;
+export const ROSTER_SEQ_MAX_OFFSET = 0x09BC66;
 export const ROSTER_SEQ_SENTINEL = 0x01FF;
+export const ROSTER_TEAM_COUNT = 29;
+export const ROSTER_SLOTS_PER_TEAM = 14;
+export const ROSTER1_TABLE_OFFSET = 0x09B60E;
+export const ROSTER2_TABLE_OFFSET = 0x09B93A;
 
 const schemaRows = [
   ["JerseyNumber:1",1,"uint"],["Position:1",1,"uint"],["Height:1",1,"uint"],
@@ -410,7 +414,9 @@ function isValidTeamPointerBlock(romBytes, blockOffset) {
       if(ptr<0x200 || ptr>=romBytes.length) return false;
 
       const parsed=readCString(romBytes,ptr);
-      if(!parsed.value.length || parsed.value.length>80) return false;
+      // Custom team records legitimately contain empty Stadium/Location strings.
+      // An empty but terminated string is valid; rejecting it hides all 4 custom teams.
+      if(parsed.value.length>80 || parsed.nextOffset<=ptr) return false;
 
       for(let i=0;i<parsed.value.length;i++) {
         const c=parsed.value.charCodeAt(i);
@@ -447,11 +453,20 @@ function detectTeamBlockOffsets(romBytes) {
     return hwcOffsets;
   }
 
+  // The original ROM has 35 records. The final four custom-team records
+  // contain valid empty strings, so validation must allow empty C strings.
   const originalValid=TEAM_BLOCK_OFFSETS.every(
     offset=>isValidTeamPointerBlock(romBytes,offset)
   );
 
   if(originalValid) return TEAM_BLOCK_OFFSETS;
+
+  // Also retain every valid original-format record when a hack has altered
+  // only one or more team records. Do not collapse the list to Atlanta.
+  const originalPartial=TEAM_BLOCK_OFFSETS.filter(
+    offset=>isValidTeamPointerBlock(romBytes,offset)
+  );
+  if(originalPartial.length>=29) return originalPartial;
 
   if(hwcOffsets.length>0) {
     return hwcOffsets;
@@ -600,85 +615,73 @@ export function applyTeamsToRom(baseRomBytes,teams,options={}) {
 }
 
 /*
- * Stop parsing at the first non-roster value.
- * Some ROMs contain padding or unrelated data after sequence runs.
+ * The original editor does not discover variable-length sequence runs.
+ * It reads two fixed tables: 29 teams x 14 16-bit player IDs each.
+ * 0x01FF is an empty roster slot, not a separator between teams.
  */
-export function parseRosterSequenceBlocks(
-  romBytes,
-  startOffset=ROSTER_SEQ_START_OFFSET,
-  maxOffset=ROSTER_SEQ_MAX_OFFSET
-) {
-  assertRange(romBytes,startOffset,maxOffset-startOffset,"Roster sequence table");
+export function parseRosterSequenceBlocks(romBytes, teams=[]) {
+  const tableBytes=ROSTER_TEAM_COUNT*ROSTER_SLOTS_PER_TEAM*2;
+  assertRange(romBytes,ROSTER1_TABLE_OFFSET,tableBytes,"Roster 1 table");
+  assertRange(romBytes,ROSTER2_TABLE_OFFSET,tableBytes,"Roster 2 table");
 
   const blocks=[];
-  let cursor=startOffset,entries=[],start=null;
-
-  const flush=end=>{
-    if(entries.length) {
-      const id=blocks.length;
-      blocks.push({
-        id,
-        label:`Sequence block ${id+1} · ${entries.length} slots`,
-        startOffset:start,
-        endOffset:end,
-        entries
-      });
-      entries=[];
-      start=null;
-    }
-  };
-
-  while(cursor+1<maxOffset) {
-    const val=readU16(romBytes,cursor);
-
-    if(val<PLAYER_COUNT) {
-      if(start===null) start=cursor;
-      entries.push({offset:cursor,value:val,isSentinel:false});
-      cursor+=2;
-    } else if(val===ROSTER_SEQ_SENTINEL) {
-      flush(cursor-2);
-      cursor+=2;
-    } else {
-      flush(cursor-2);
-      break;
-    }
+  for(let teamIndex=0;teamIndex<ROSTER_TEAM_COUNT;teamIndex++) {
+    const roster1Start=ROSTER1_TABLE_OFFSET+teamIndex*ROSTER_SLOTS_PER_TEAM*2;
+    const roster2Start=ROSTER2_TABLE_OFFSET+teamIndex*ROSTER_SLOTS_PER_TEAM*2;
+    const readSlots=start=>Array.from({length:ROSTER_SLOTS_PER_TEAM},(_,slot)=>{
+      const value=readU16(romBytes,start+slot*2);
+      if(value!==ROSTER_SEQ_SENTINEL && value>=PLAYER_COUNT) {
+        throw new Error(`Team roster slot at 0x${(start+slot*2).toString(16)} contains unsupported player ID 0x${value.toString(16)}.`);
+      }
+      return {offset:start+slot*2,value};
+    });
+    const team=teams[teamIndex];
+    const label=team?.label || `Roster team slot ${teamIndex+1} (team data not present)`;
+    blocks.push({
+      id:teamIndex,
+      teamIndex,
+      label,
+      roster1Start,
+      roster2Start,
+      roster1Entries:readSlots(roster1Start),
+      roster2Entries:readSlots(roster2Start)
+    });
   }
-
-  flush(cursor-2);
   return blocks;
 }
 
 export function applyRosterSequenceBlocksToRom(baseRomBytes,blocks) {
   const copy=cloneBytes(baseRomBytes),errors=[],warnings=[];
+  const allowedOffset=(offset,start)=>Number.isInteger(offset) &&
+    offset>=start && offset<start+ROSTER_TEAM_COUNT*ROSTER_SLOTS_PER_TEAM*2 &&
+    (offset-start)%2===0;
 
   for(const block of blocks||[]) {
-    const seen=new Set();
-
-    for(const entry of block.entries||[]) {
-      const v=Number(entry.value);
-
-      if(!Number.isInteger(v)||!(v===ROSTER_SEQ_SENTINEL||(v>=0&&v<PLAYER_COUNT))) {
-        errors.push(`${block.label}: invalid player ID ${entry.value}.`);
-        continue;
+    for(const [rosterName,entries,start] of [
+      ["Roster 1",block.roster1Entries,ROSTER1_TABLE_OFFSET],
+      ["Roster 2",block.roster2Entries,ROSTER2_TABLE_OFFSET]
+    ]) {
+      const seen=new Set();
+      for(const entry of entries||[]) {
+        const v=Number(entry.value);
+        if(!Number.isInteger(v) || !(v===ROSTER_SEQ_SENTINEL || (v>=0&&v<PLAYER_COUNT))) {
+          errors.push(`${block.label} ${rosterName}: invalid player ID ${entry.value}.`);
+          continue;
+        }
+        if(v!==ROSTER_SEQ_SENTINEL && seen.has(v)) {
+          warnings.push(`${block.label} ${rosterName}: player ID ${v} appears more than once.`);
+        }
+        if(v!==ROSTER_SEQ_SENTINEL) seen.add(v);
+        if(!allowedOffset(entry.offset,start)) {
+          errors.push(`${block.label} ${rosterName}: slot offset is outside its roster table.`);
+          continue;
+        }
+        writeU16(copy,entry.offset,v);
       }
-
-      if(v<PLAYER_COUNT&&seen.has(v)) {
-        warnings.push(`${block.label}: player ID ${v} appears more than once.`);
-      }
-
-      if(v<PLAYER_COUNT) seen.add(v);
-
-      if(!Number.isInteger(entry.offset)||entry.offset<ROSTER_SEQ_START_OFFSET||entry.offset+1>=ROSTER_SEQ_MAX_OFFSET) {
-        errors.push(`${block.label}: slot offset is outside the roster sequence table.`);
-        continue;
-      }
-
-      writeU16(copy,entry.offset,v);
     }
   }
 
   if(errors.length) return {ok:false,errors,warnings,rom:null,checksum:null};
-
   const result=updateGenesisChecksum(copy);
   return {ok:true,errors,warnings,rom:result.rom,checksum:result.checksum};
 }
