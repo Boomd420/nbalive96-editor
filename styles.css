@@ -50,3 +50,7 @@ input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 2px #54c4f1
 @media(max-width:1000px){.file-grid{grid-template-columns:1fr 1fr}.player-layout{grid-template-columns:250px minmax(0,1fr)}.form-grid{grid-template-columns:1fr}.byte-fields{grid-template-columns:repeat(6,minmax(48px,1fr))}}
 @media(max-width:700px){.topbar{position:static;align-items:flex-start;flex-direction:column;padding:15px}.status{justify-content:flex-start}.wrap{padding:0 12px;margin-top:13px}.panel{padding:15px}.tabs{top:0}.file-grid{grid-template-columns:1fr}.player-layout{grid-template-columns:1fr}.player-browser{max-height:260px}.player-list{display:grid;grid-template-columns:1fr 1fr}.editor-head{align-items:flex-start;flex-direction:column}.team-fields{grid-template-columns:1fr 1fr}.sequence-grid{grid-template-columns:1fr 1fr}.toolbar .spacer{display:none}.toolbar>*{flex:1 1 auto}.toolbar .btn{min-height:38px}.section-title{align-items:flex-start;flex-direction:column}}
 @media(max-width:420px){.fields,.team-fields,.sequence-grid{grid-template-columns:1fr}.player-list{grid-template-columns:1fr}.brand h1{font-size:17px}}
+.roster-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.roster-columns .field-group{min-width:0}
+.roster-columns .sequence-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:900px){.roster-columns{grid-template-columns:1fr}}
